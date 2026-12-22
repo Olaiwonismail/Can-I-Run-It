@@ -6,7 +6,7 @@ import { recommend } from '../src/recommend.js';
 import { clean, gb, labName, speed } from '../src/render.js';
 import { readBrowser } from './browser.js';
 import './copy.js';
-import { headline, pcLines } from './line.js';
+import { headline, pcLine, pcWords } from './line.js';
 import { buildPc, cardOf, modelName, modelPath, RAM, rated, cardName } from './pc.js';
 
 const $ = s => document.querySelector(s);
@@ -95,7 +95,8 @@ function drawPc() {
   $('#mine').hidden = pick.ram === mine.ram && pick.gpu === mine.gpu;
   const place = rank(buildPc(pick.ram, pick.gpu));
   $('#rank-title').textContent = headline(place);
-  $('#lines').innerHTML = pcLines(place, cardName(pick.gpu));
+  $('#line').innerHTML = pcLine(place);
+  $('#words').innerHTML = pcWords(place, cardName(pick.gpu));
   drawList(); drawModel();
 }
 $('#ram .options').append(...RAM.map(n => option('ram', n, `${n} GB`, false, v => { pick.ram = v; drawPc(); })));

@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import { evalQuant } from '../src/estimate.js';
 import { chipName, listChips } from '../src/gpus.js';
 import { fitOf, licenseName, recommend } from '../src/recommend.js';
-import { makeRank, rankOf, cardOrder, standing } from '../src/rank.js';
-import { headline, lines, pcLines } from './line.js';
+import { makeRank, rankOf, cardOrder, nth, standing } from '../src/rank.js';
+import { bars, headline, pcLine, pcWords } from './line.js';
 import { count, ctxText, gb, labName, params, quality, speed } from '../src/render.js';
 import { buildPc, cardName, cardOf, cardPath, CONTEXT, isApple, modelName, modelPath, RAM, ramPath, rated, vramPath } from './pc.js';
 
@@ -142,7 +142,7 @@ ${body(root)}
     });
   }
 
-  const place = s => { const t = standing(s); return t.startsWith('Top') ? `in the ${link('../../', 'ranking/', t.toLowerCase())}` : link('../../', 'ranking/', t.toLowerCase()); };
+  const place = s => `in the ${link('../../', 'ranking/', standing(s))}`;
   // ---- one page per graphics card and Mac chip ----------------------------------
   const modelRows = (root, xs) => xs.map(m => [`${link(root, modelPath(m), modelName(m))} <span class="small">${esc(labName(m.lab))}</span>`, tps(m.best.tps), gb(m.best.need), `${esc(m.best.name)}, ${gb(m.best.size)}`, m.fit]);
   const MODEL_HEADS = [['Model'], ['Tokens a second', N], ['Memory', X], ['Download', 'extra'], ['Fit']];
@@ -246,21 +246,21 @@ ${body(root)}
   const noCard = survey.cards.filter(c => !c[1]).reduce((n, c) => n + c[2], 0), pct = n => `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
   const amounts = [...new Set(survey.ram.map(r => r[0]))].filter(n => [8, 16, 24, 32, 48, 64, 96].includes(n)).sort((a, b) => b - a);
   const macRows = survey.mac.chips.filter(c => c[0]).map(([k, s]) => ({ k, s, r: rank(buildPc(16, k)).card })).sort((a, b) => b.r.ahead - a.r.ahead);
-  const sample = (n, k) => [`${link('../', k === 'none' ? ramPath(n) : cardPath(k), k === 'none' ? 'No graphics card' : cardName(k))}, ${n} GB`, { ahead: rank(buildPc(n, k)).rig.ahead }];
+  const sample = (n, k) => [`${link('../', k === 'none' ? ramPath(n) : cardPath(k), k === 'none' ? 'No graphics card' : cardName(k))}, ${n} GB`, rank(buildPc(n, k)).rig];
   page('ranking/', {
-    title: 'PC and GPU ranking for local AI: are you in the top 10%?',
-    about: `See where your graphics card, memory and whole PC stand among gaming PCs worldwide, ordered by how well they run AI. From the ${survey.month} Steam survey.`,
+    title: 'PC and GPU percentile ranking for local AI',
+    about: `See which percentile your graphics card, memory and whole PC are in among gaming PCs worldwide, ordered by how well they run AI. From the ${survey.month} Steam survey.`,
     crumbs: [['Ranking', 'ranking/']],
-    body: root => `  <h1>Is your PC in the top 10%?</h1>
-  <p class="answer">A graphics card needs about ${Math.min(...tenth.map(c => cardOf(c.k).vram))} GB of fast memory to be in the top 10% for running AI, like the ${esc(cardName(tenth.at(-1).k))}. For memory, 64 GB puts you in the ${standing(rank(buildPc(64, 'none')).ram).toLowerCase()}. <a href="${root}#try">Check where yours stands</a>.</p>
-  <h2>How common PCs compare</h2>
-  ${lines([[64, 'rtx 5090'], [32, 'rtx 4090'], [64, 'm4 max'], [32, 'rtx 5070'], [32, 'rtx 3060'], [32, 'rtx 4060'], [16, 'rtx 4060'], [16, 'gtx 1650'], [16, 'm4'], [16, 'none']].map(([n, k]) => sample(n, k)).sort((a, b) => b[1].ahead - a[1].ahead))}
+    body: root => `  <h1>Which percentile is your PC in?</h1>
+  <p class="answer">The 90th percentile beats 90% of gaming PCs at running AI. A graphics card needs about ${Math.min(...tenth.map(c => cardOf(c.k).vram))} GB of fast memory to get there, like the ${esc(cardName(tenth.at(-1).k))}. For memory, 64 GB puts you in the ${nth(rank(buildPc(64, 'none')).ram)}. <a href="${root}#try">Check where yours stands</a>.</p>
+  <h2>Percentiles of common PCs</h2>
+  ${bars([[64, 'rtx 5090'], [32, 'rtx 4090'], [64, 'm4 max'], [32, 'rtx 5070'], [32, 'rtx 3060'], [32, 'rtx 4060'], [16, 'rtx 4060'], [16, 'gtx 1650'], [16, 'm4'], [16, 'none']].map(([n, k]) => sample(n, k)).sort((a, b) => b[1].ahead - a[1].ahead))}
   <h2>Graphics cards, best for AI first</h2>
-  ${table([['Card'], ['Standing', N], ['Card memory', N], ['Memory speed', X], ['Share of PCs', X]], [...ordered.map(c => [link(root, cardPath(c.k), cardName(c.k)), standing(c.at), `${cardOf(c.k).vram} GB`, `${cardOf(c.k).bandwidth} GB/s`, pct(c.s)]), ['No separate card', standing(rankOf(survey.cards, null)), 'Shared', '', pct(noCard)]])}
+  ${table([['Card'], ['Percentile', N], ['Card memory', N], ['Memory speed', X], ['Share of PCs', X]], [...ordered.map(c => [link(root, cardPath(c.k), cardName(c.k)), nth(c.at), `${cardOf(c.k).vram} GB`, `${cardOf(c.k).bandwidth} GB/s`, pct(c.s)]), ['No separate card', nth(rankOf(survey.cards, null)), 'Shared', '', pct(noCard)]])}
   <h2>Memory (RAM)</h2>
-  ${table([['Amount'], ['Standing', N], ['Share of PCs', N]], amounts.map(n => [n === 96 ? 'More than 64 GB' : link(root, ramPath(n), `${n} GB`), standing(rank(buildPc(n, 'none')).ram), pct(survey.ram.filter(r => r[0] === n).reduce((a, r) => a + r[1], 0))]))}
+  ${table([['Amount'], ['Percentile', N], ['Share of PCs', N]], amounts.map(n => [n === 96 ? 'More than 64 GB' : link(root, ramPath(n), `${n} GB`), nth(rank(buildPc(n, 'none')).ram), pct(survey.ram.filter(r => r[0] === n).reduce((a, r) => a + r[1], 0))]))}
   <h2>Mac chips, among Macs</h2>
-  ${table([['Chip'], ['Standing', N], ['Share of Macs', N]], macRows.map(c => [link(root, cardPath(c.k), cardName(c.k)), standing(c.r), pct(c.s)]))}
+  ${table([['Chip'], ['Percentile', N], ['Share of Macs', N]], macRows.map(c => [link(root, cardPath(c.k), cardName(c.k)), nth(c.r), pct(c.s)]))}
   <h2>How this is worked out</h2>
   <p>No one has a list of every PC in the world. The closest is <a href="https://store.steampowered.com/hwsurvey/">Valve’s monthly survey</a> of people who use Steam, and this page uses the one from ${survey.month}. Those are mostly gaming PCs, so against every PC, office laptops included, yours would stand higher.</p>
   <p>Cards are ordered by how fast they run small to very large AI models, which depends on how much memory they have and how fast it is. It isn’t a ranking for games. Cards too rare for Valve to list are left out, about ${Math.round(100 - survey.cards.reduce((n, c) => n + c[2], 0))}% of PCs.</p>
@@ -272,7 +272,7 @@ ${body(root)}
   const popular = [...models].filter(m => smallest(m)).sort((a, b) => b.downloads - a.downloads).slice(0, 12);
   const example = on(16, 'none').all, shown = recommend(example);
   const first = rank(buildPc(16, 'none'));
-  return { urls, day, nice, rank: pcLines(first), rankTitle: headline(first),
+  return { urls, day, nice, rank: pcLine(first), rankWords: pcWords(first, ''), rankTitle: headline(first),
     count: `${example.filter(m => m.best.fits).length} of ${total} current models fit. These ${shown.length} suit it best.`,
     rows: shown.map(m => `<div class="still"><span class="row"><span class="model-name"><a href="${modelPath(m)}">${esc(modelName(m))}</a><small>${esc(labName(m.lab))}</small></span><span class="num">${gb(m.best.need)}</span><span class="num speed">${tps(m.best.tps)}</span><span class="fit">${m.fit}</span></span></div>`).join('\n'),
     popular: links(popular.map(m => link('', modelPath(m), modelName(m)))),

@@ -124,15 +124,17 @@ label:has(:checked) small { color: var(--text); }
 .num { font-variant-numeric: tabular-nums; }
 
 /* where this PC stands: the line is everyone, slowest on the left */
-.standing { display: grid; gap: var(--s4); margin-top: var(--s7); }
-.rungs { display: grid; gap: var(--s3); max-width: 52rem; }
-.rung { display: grid; grid-template-columns: 15rem minmax(0, 1fr) 8.5rem; gap: var(--s5); align-items: center; }
-.rung strong { text-align: right; font-variant-numeric: tabular-nums; }
-.line { position: relative; height: .375rem; background: var(--track); border-radius: 3px; }
-.line::before { content: ""; position: absolute; left: 50%; width: 40%; top: -.25rem; bottom: -.25rem; border: solid var(--text-muted); border-width: 0 1px; }
-.line i { position: relative; display: block; min-width: .5rem; height: 100%; background: var(--accent); border-radius: 3px; }
-.line i::after { content: ""; position: absolute; right: -.5rem; top: 50%; width: 1rem; height: 1rem; margin-top: -.5rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--bg); }
-.marks { position: relative; height: 1.5em; } .marks span { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; } .marks span:first-child { left: 0; transform: none; } .marks span:last-child { left: 90%; }
+.standing { display: grid; gap: var(--s3); margin-top: var(--s7); }
+.crowd { position: relative; max-width: 46rem; padding-top: 2.25rem; }
+.you { position: absolute; top: 0; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.path { position: relative; height: .5rem; background: var(--track); border-radius: 4px; }
+.path i { position: absolute; top: -.5rem; bottom: -.5rem; width: .375rem; margin-left: -.1875rem; background: var(--accent); border-radius: 2px; }
+.ends { display: flex; justify-content: space-between; margin-top: var(--s3); }
+
+/* several PCs side by side */
+.rungs { display: grid; gap: var(--s3); max-width: 46rem; }
+.rung { display: grid; grid-template-columns: 15rem minmax(0, 1fr) 3rem; gap: var(--s5); align-items: center; }
+.rung strong { text-align: right; font-variant-numeric: tabular-nums; } .rung .track { display: block; margin: 0; }
 
 .why { display: grid; gap: var(--s4); margin-top: var(--s7); padding: var(--s6); background: var(--panel); border-radius: 10px; }
 .why td:last-child { font-weight: 700; } .why .copy { max-width: 24rem; min-height: 3.25rem; padding-inline: var(--s4); font-size: 1rem; background: var(--accent); color: var(--on-accent); } .why .copy:hover { background: var(--accent-hover); }
@@ -192,7 +194,7 @@ footer a { display: inline-block; padding-block: var(--s3); } footer p { align-s
   .commands tr, .commands td { display: block; } .commands thead { display: none; } .commands tr { border-top: 1px solid var(--line); padding-block: var(--s3); } .commands td { border: 0; padding: 0; } .commands td:first-child { padding: 0 0 var(--s1); overflow-wrap: anywhere; }
   .data .extra { display: none; } .data td, .data th[scope=row], .data thead .num { padding-right: var(--s4); } .cta { padding: var(--s5) var(--s4); } .facts div { grid-template-columns: 6rem minmax(0, 1fr); }
   .still { padding: var(--s2) var(--s3); }
-  .rung { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s4); } .rung .line { grid-area: 2 / 1 / 3 / 3; } .rungs { gap: var(--s4); } .scale { gap: 0; } .scale > :first-child { display: none; } .scale .marks { grid-column: 1 / 3; }
+  .rung { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s1) var(--s4); } .rung .track { grid-area: 2 / 1 / 3 / 3; }
   .why { padding: var(--s5) var(--s4); } .why thead { display: none; } .why tr { display: block; padding-block: var(--s3); border-top: 1px solid var(--line); } .why .data td, .why .data th[scope=row] { display: block; padding: 0; border: 0; } .why td::before { font-weight: 400; color: var(--text-muted); } .why td:nth-child(2)::before { content: "This page: "; } .why td:nth-child(3)::before { content: "The command: "; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition: none !important; } }

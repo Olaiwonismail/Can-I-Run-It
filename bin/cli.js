@@ -7,7 +7,7 @@ import { analyse, evalQuant } from '../src/estimate.js';
 import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from '../src/recommend.js';
 import { pageUrl } from '../src/open.js';
 import { fallback, loadMeasured, measureSpeed, saveMeasured } from '../src/measure.js';
-import { makeRank, standing } from '../src/rank.js';
+import { makeRank, nth, standing } from '../src/rank.js';
 import * as r from '../src/render.js';
 
 const HELP = `
@@ -136,8 +136,8 @@ function showHardware(hw, rank) {
   profile(hw, r).forEach(([k, v]) => row(k, v));
   if (hw.diskFree != null && !hw.simulated) row('Free now', `${hw.platform !== 'darwin' && hw.ram.free != null ? `${r.mem(hw.ram.free)} RAM, ` : ''}${r.gb(hw.diskFree)} disk`);
   if (rank) {
-    const own = rank.mac ? ' among Macs' : '', card = rank.card.none ? 'no separate graphics card' : `${rank.mac ? 'chip' : 'graphics card'} ${standing(rank.card).toLowerCase()}`;
-    row('Rank', `${r.bold(standing({ ahead: rank.rig.ahead }))} of gaming PCs for running AI (${card}, memory ${standing(rank.ram).toLowerCase()}${own})`);
+    const own = rank.mac ? ' among Macs' : '', card = rank.card.none ? 'no separate graphics card' : `${rank.mac ? 'chip' : 'graphics card'} ${nth(rank.card)}`;
+    row('Rank', `${r.bold(standing(rank.rig))} of gaming PCs for running AI (${card}, memory ${nth(rank.ram)}${own})`);
     row('', r.dim(`Steam survey, ${rank.month}. Full list: https://spec2model-docs.vercel.app/ranking/`));
   }
   const guessed = [hw.ram.timed && `this PC does not report its RAM speed, so it was timed: about ${hw.ram.bandwidth} GB/s`, hw.ram.assumed && (hw.unified ? `this chip is not in the table yet, so ${hw.ram.bandwidth} GB/s memory is assumed` : `RAM speed could not be read, so ${hw.ram.bandwidth} GB/s is assumed`), hw.gpus.some(g => g.guessed) && 'this graphics card is not in the table, so its speed is guessed'].filter(Boolean);

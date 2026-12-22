@@ -56,11 +56,11 @@ export function makeRank(survey) {
   };
 }
 
-/** "Top 12%", or for the lower half "Ahead of 31%", which says the same thing more kindly. */
-export function standing({ ahead, same = 0 }) {
-  if (ahead >= 0.5) return `Top ${Math.max(1, Math.ceil((1 - ahead) * 100 - 1e-9))}%`;
-  const n = Math.floor(ahead * 100 + 1e-9);
-  return n ? `Ahead of ${n}%` : same >= 0.01 ? `Same as ${Math.round(same * 100)}%` : 'Ahead of under 1%';
+/** "55th": it beats 55% of the others. Percentiles run from 1st to 99th. */
+export function nth({ ahead }) {
+  const n = Math.min(99, Math.max(1, Math.floor(ahead * 100 + 1e-9))), ten = n % 100;
+  return n + ((ten < 11 || ten > 13) && { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
 }
+export const standing = s => `${nth(s)} percentile`;
 export const rankOf = (cards, key) => { const rows = share(cards.map(([, k, s]) => [cardPower(k), s])); return stand(rows, cardPower(key)); };
 export const cardOrder = cardPower;

@@ -79,7 +79,7 @@ const put = (name, html) => {
   if (!at.test(front)) throw new Error(`docs/index.html has no place for "${name}"`);
   front = front.replace(at, (_, a, b) => a + html + b);
 };
-put('wide', wide); put('narrow', narrow); put('count', made.count); put('rows', `\n${made.rows}\n`); put('popular', made.popular); put('hardware', made.hardware); put('total', String(models.length)); put('rank', made.rank); put('ranktitle', made.rankTitle); put('month', survey.month); put('listdate', made.nice);
+put('wide', wide); put('narrow', narrow); put('count', made.count); put('rows', `\n${made.rows}\n`); put('popular', made.popular); put('hardware', made.hardware); put('total', String(models.length)); put('rank', made.rank); put('words', made.rankWords); put('ranktitle', made.rankTitle); put('month', survey.month); put('listdate', made.nice);
 front = front.replace(/(<link rel="canonical" href="|<meta property="og:url" content=")[^"]*/g, `$1${SITE}`).replace(/(<meta property="og:image" content=")[^"]*/, `$1${SITE}share.png`)
   .replace(/(<script type="application\/ld\+json">)[^]*?(<\/script>)/, (_, a, b) => a + JSON.stringify({ '@context': 'https://schema.org', '@graph': [
     { '@type': 'WebSite', name: 'spec2model', url: SITE },

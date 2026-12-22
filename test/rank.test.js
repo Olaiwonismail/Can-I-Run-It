@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { makeRank, power, standing } from '../src/rank.js';
+import { makeRank, nth, power, standing } from '../src/rank.js';
 import { readTable } from '../src/build-survey.js';
 import { listChips } from '../src/gpus.js';
 import { buildPc, RAM } from '../page/pc.js';
@@ -39,13 +39,10 @@ test('real sizes, like 31.7 GB or 8188 MB, rank the same as the round ones', () 
 });
 
 test('the wording', () => {
-  assert.equal(standing({ ahead: 0.956 }), 'Top 5%');
-  assert.equal(standing({ ahead: 0.9 }), 'Top 10%');
-  assert.equal(standing({ ahead: 0.899 }), 'Top 11%');
-  assert.equal(standing({ ahead: 1 }), 'Top 1%');
-  assert.equal(standing({ ahead: 0.412 }), 'Ahead of 41%');
-  assert.equal(standing({ ahead: 0, same: 0.11 }), 'Same as 11%');
-  assert.equal(standing({ ahead: 0.004 }), 'Ahead of under 1%');
+  assert.equal(standing({ ahead: 0.559 }), '55th percentile');
+  const at = p => nth({ ahead: p / 100 });
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 90, 91].map(at), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '90th', '91st']);
+  assert.deepEqual([0, 0.4, 89.9, 99.7, 100].map(at), ['1st', '1st', '89th', '99th', '99th']);
 });
 
 test('a changed Steam page is refused instead of saved', () => {
