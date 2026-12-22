@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { detect, override } from '../src/hardware.js';
 import { loadCatalog } from '../src/catalog.js';
 import { analyse, evalQuant } from '../src/estimate.js';
-import { applyFilters, contextLine, FILTERS, fitOf, profile, rate, recommend, why } from '../src/recommend.js';
+import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, why } from '../src/recommend.js';
 import { pageUrl } from '../src/open.js';
 import * as r from '../src/render.js';
 
@@ -21,7 +21,7 @@ Filters:
   --task <use>     general, coding, reasoning, images, agents or medical
   --size <size>    small (up to 9B), medium (9B to 40B) or large
   --fit <fit>      excellent, good (or better) or limited (or better)
-  --license <type> open (free for any use) or custom (read the terms)
+  --license <type> open (open source) or custom (read the terms)
 
 Options:
   --all            list every model, including the ones that will not fit
@@ -89,7 +89,7 @@ async function main() {
   } catch (e) { status(''); fail(e.message); }
   if (process.stderr.isTTY && !o.json) process.stderr.write('\r\x1b[2K');
 
-  const rated = rate(hw, analyse(hw, cat.models, ctx));
+  const rated = rate(hw, analyse(hw, cat.models, ctx)).map(m => ({ ...m, low: nowOf(hw, m.best).short }));
   let results = rated;
   const query = args.positionals.join(' ').toLowerCase().trim();
   let exact = null;
@@ -105,8 +105,7 @@ async function main() {
     // The published package carries a bundled copy instead of the source.
     const source = new URL('../src/tui.js', import.meta.url);
     const { runTui } = await import(fs.existsSync(source) ? source : new URL('../dist/tui.js', import.meta.url));
-    const m = await runTui({ hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
-    if (m?.best.fits) say(`\n  ${r.bold(r.clean(m.name))}\n  ${r.cyan(r.command(m, m.best))}\n`);
+    await runTui({ hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
     return;
   }
   showHardware(hw);
@@ -131,19 +130,23 @@ function showHardware(hw) {
 const needs = b => r.gb(b.need);
 const COLUMNS = [
   { head: 'MODEL', get: m => r.clean(m.name), max: 40 },
-  { head: 'FIT', get: m => paintFit(m.fit) },
+  { head: 'FIT', get: m => paintFit(m.fit) + (m.low ? r.yellow(' *') : '') },
   { head: 'USE', get: m => m.uses[0], drop: 4 },
   { head: 'TOK/S', get: m => (m.best.fits ? r.speed(m.best.tps) : '-'), right: true, drop: 5 },
   { head: 'NEEDS', get: m => needs(m.best), right: true, drop: 6 },
   { head: 'SIZE', get: m => r.params(m.params), right: true, drop: 7 },
+  { head: 'LICENSE', get: m => r.clean(licenseName(m.license)), max: 20, drop: 7.5 },
   { head: 'BY', get: m => r.clean(r.labName(m.lab)), max: 17, drop: 8 },
   { head: 'RELEASED', get: m => m.created, drop: 9 },
 ];
+
+const starNote = list => { if (list.some(m => m.low)) tell(r.yellow('  * fits this PC, but there is not enough free memory or disk right now')); };
 
 function showRecommended(hw, best, pool) {
   say(r.rule('MODELS THAT FIT YOUR PC'));
   if (!best.length) { tell(r.yellow(pool.length ? '  None of these models fit in this much memory.' : '  No model matches those filters.')); return say(); }
   r.table([{ head: '#', get: m => String(best.indexOf(m) + 1).padStart(2), max: 2, fixed: true }, ...COLUMNS], best).forEach(l => say(l));
+  starNote(best);
   say();
   const top = best[0];
   say(r.rule('BEST MATCH'));
@@ -157,57 +160,38 @@ function showRecommended(hw, best, pool) {
 function showAll(hw, results) {
   const sorted = [...results].sort((a, b) => b.best.fits - a.best.fits || b.created.localeCompare(a.created));
   say(r.rule(`${sorted.filter(m => m.best.fits).length} OF ${sorted.length} MODELS RUN ON THIS PC (newest first)`));
-  if (sorted.length) r.table(COLUMNS, sorted).forEach(l => say(l));
+  if (sorted.length) { r.table(COLUMNS, sorted).forEach(l => say(l)); starNote(sorted); }
   else tell(r.yellow('  No model matches those filters.'));
   say();
 }
 
 function showCard(hw, m) {
-  const b = m.best, row = (k, v) => `${r.dim(r.padEnd(k, 13))} ${v}`;
-  r.beside([
-    r.bold(r.clean(m.name)), r.dim(`by ${r.clean(r.labName(m.lab))}, ${m.created}`), '',
-    row('Compatibility', r.bold(paintFit(m.fit))),
-    row('Est. memory', r.gb(b.need)),
-    ...(b.fits ? [row('Est. speed', `${r.speed(b.tps)} tokens/sec`), row('Quantization', `${b.name}, ${r.quality(b.bits)} quality`)] : []),
-    row('Context', contextLine(hw, m)),
-    row('Good for', m.uses.join(', ')),
-  ], m.lab).forEach(l => say(l));
+  const about = describe(hw, m), row = ([k, , v, tone]) => `${r.dim(r.padEnd(k, 13))} ${tone ? r.bold(paintFit(tone)).replace(tone, r.clean(v)) : r.clean(v)}`;
+  r.beside([r.bold(r.clean(m.name)), r.dim(`by ${r.clean(r.labName(m.lab))}, ${m.created}`), '', ...about.main.map(row)], m.lab).forEach(l => say(l));
+  say();
+  about.context.forEach(x => tell(`  ${row(x)}`, 16));
   say();
   why(hw, m).forEach(t => tell(`  ${t}`));
-  if (b.fits) say(`\n  ${r.cyan(r.command(m, b))}`);
+  say();
+  about.more.forEach(x => tell(`  ${row(x)}`, 16));
+  if (pageUrl(m)) say(`  ${r.dim(r.padEnd('Page', 13))} ${pageUrl(m)}`);
 }
 
 function showDetail(hw, m, ctx) {
-  const b = m.best, moe = m.active < m.params, c = Math.min(ctx, m.context);
+  const b = m.best, c = Math.min(ctx, m.context);
   say(r.rule(r.clean(m.name).toUpperCase()));
   say();
   showCard(hw, m);
   say();
-  const row = (k, v) => tell(`  ${r.dim(r.padEnd(k, 14))} ${v}`, r.termWidth() >= 60 ? 17 : 4);
-  row('Model size', `${r.params(m.params)}${moe ? `, ${r.params(m.active)} used per token` : ''}`);
-  row('Download', r.gb(b.size));
-  if (b.fits) row('Runs on', b.where === 'GPU+CPU' ? `GPU ${Math.round(b.gpuShare * 100)}%, the rest on the CPU` : b.where);
-  row('Model max', `${r.ctxText(m.context)} tokens of context`);
-  if (b.table) row('Lookup table', `${r.gb(b.table)}${b.fits ? (b.ssd ? ', read from your SSD' : ', kept in RAM') : ''}`);
-  row('License', r.clean(m.license));
-  row('Popularity', `${r.count(m.downloads)} downloads in the last month`);
-  if (pageUrl(m)) row('Page', pageUrl(m));
-  say();
   say(r.rule('EVERY VERSION (lower quality at the top)'));
   r.table([
     { head: 'QUANT', get: x => (x.best.name === b.name && b.fits ? r.bold(`${x.best.name} <- pick`) : x.best.name) },
-    { head: 'DOWNLOAD', get: x => r.gb(x.best.size), right: true, drop: 1 },
+    { head: 'FILE SIZE', get: x => r.gb(x.best.size), right: true, drop: 1 },
     { head: 'NEEDS', get: x => needs(x.best), right: true, drop: 2 },
     { head: 'TOK/S', get: x => (x.best.fits ? r.speed(x.best.tps) : '-'), right: true },
     { head: 'QUALITY', get: x => r.quality(x.best.bits), drop: 4 },
     { head: 'FIT', get: x => paintFit(fitOf(hw, x.best)) },
   ], m.quants.map(q => ({ best: evalQuant(hw, m, q, c) }))).forEach(l => say(l));
-  if (b.fits) {
-    say();
-    say(r.rule('RUN IT'));
-    if (b.files === 1) say(`  Ollama      ${r.cyan(`ollama run hf.co/${m.repo}:${r.tag(b)}`)}`);
-    say(`  llama.cpp   ${r.cyan(`llama-server -hf ${m.repo}:${r.tag(b)} -c ${c}`)}`);
-  }
   say();
 }
 

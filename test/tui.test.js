@@ -59,15 +59,16 @@ function start(columns, rows, props = {}) {
     async resize(c, r) { stdout.columns = c; stdout.rows = r; stdout.emit('resize'); await wait(); return stdout.last; } };
 }
 
-test('keys: search, open, go back, quit with the selected model', async () => {
+test('keys: search, open, go back, quit', async () => {
   const t = start(60, 20);
   await t.press('/', ...'gemma-4-e4b');
   assert.match(t.stdout.last, /1 found/);
   await t.press('\r');
-  assert.match(await t.press('\r'), /Run it/);
+  assert.match(await t.press('\r'), /Hardware fit/);
+  assert.doesNotMatch(t.stdout.last, /Run it|ollama/i);
   assert.match(await t.press('\x1b'), /MODEL/);
   await t.press('q');
-  assert.equal((await t.done).name, 'gemma-4-E4B-it');
+  await t.done;
 });
 
 test('tabs, sorting and moving', async () => {
@@ -78,7 +79,7 @@ test('tabs, sorting and moving', async () => {
   assert.match(await t.press('1'), /best first/);
   assert.match(await t.press('/', 'zzzz'), /Nothing matches/);
   await t.press('\x1b', 'q');
-  assert.equal(await t.done, null);
+  await t.done;
 });
 
 test('filters: change, show what is active, clear', async () => {
@@ -94,16 +95,16 @@ test('right and left switch between the list and the details', async () => {
   const t = start(120, 24);
   await t.press('g');
   const name = () => t.stdout.last.split('\n').find(l => /^> +\d/.test(l)).slice(0, 30), before = name();
-  assert.match(t.stdout.last, /Compatibility/);
+  assert.match(t.stdout.last, /Hardware fit/);
   await t.press('\x1b[C', ...Array(12).fill('\x1b[B'));
   assert.equal(name(), before);                               // the list stayed put
-  assert.doesNotMatch(t.stdout.last, /Compatibility/);        // the details scrolled
+  assert.doesNotMatch(t.stdout.last, /Hardware fit/);        // the details scrolled
   assert.match(t.stdout.last, /back to list/);
   await t.press('\x1b[D', '\x1b[B');
   assert.notEqual(name(), before);
-  assert.match(t.stdout.last, /Compatibility/);
+  assert.match(t.stdout.last, /Hardware fit/);
   await t.resize(60, 20);
-  assert.match(await t.press('\x1b[C'), /Compatibility/);
+  assert.match(await t.press('\x1b[C'), /Hardware fit/);
   assert.match(await t.press('\x1b[D'), /MODEL/);
   await t.press('q');
   await t.done;
@@ -152,9 +153,9 @@ test('links: safe ids only, and no opener over SSH or without a desktop', () => 
 test('resizing switches between one and two panes', async () => {
   const t = start(120, 30);
   await t.press('g');
-  assert.match(t.stdout.last, /Run it/);
-  assert.doesNotMatch(await t.resize(50, 20), /Run it/);
-  assert.match(await t.resize(120, 30), /Run it/);
+  assert.match(t.stdout.last, /Hardware fit/);
+  assert.doesNotMatch(await t.resize(50, 20), /Hardware fit/);
+  assert.match(await t.resize(120, 30), /Hardware fit/);
   await t.press('q');
-  assert.ok((await t.done).name);
+  await t.done;
 });

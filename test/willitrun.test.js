@@ -5,9 +5,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { lookupGpu, lookupApple, isIntegrated } from '../src/gpus.js';
 import { ramBandwidth, makeGpu, override, osName, GIB } from '../src/hardware.js';
-import { parseQuants, parseConfig, sizeFromName, familyKey } from '../src/catalog.js';
+import { licenseOf, parseQuants, parseConfig, sizeFromName, familyKey } from '../src/catalog.js';
 import { evalQuant, bestQuant, analyse, diskOk } from '../src/estimate.js';
-import { applyFilters, fitOf, FITS, rate, recommend, usesOf, why } from '../src/recommend.js';
+import { applyFilters, describe, fitOf, FITS, licenseLine, nowOf, rate, recommend, usesOf, why } from '../src/recommend.js';
 import { logoFor, clean } from '../src/render.js';
 
 const snapshot = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
@@ -117,15 +117,53 @@ test('recommendations are distinct, runnable, best first, and never empty when s
   }
 });
 
-test('fit combines memory, speed, quality and disk', () => {
+test('fit combines memory, speed and quality, not what is free right now', () => {
   const hw = pc(32), good = { fits: true, tps: 20, bits: 4, size: 5 };
   assert.equal(fitOf(hw, good), 'Excellent');
   assert.equal(fitOf(hw, { ...good, tps: 8 }), 'Good');
   assert.equal(fitOf(hw, { ...good, tight: true }), 'Excellent');
   assert.equal(fitOf(hw, { ...good, tps: 3 }), 'Limited');
   assert.equal(fitOf(hw, { ...good, bits: 2 }), 'Limited');
-  assert.equal(fitOf({ ...hw, diskFree: 4 }, good), 'Limited');
+  assert.equal(fitOf({ ...hw, diskFree: 4 }, good), 'Excellent');       // free space is not the hardware's fault
   assert.equal(fitOf(hw, { ...good, fits: false }), 'Too big');
+});
+
+test('what is free right now is reported separately from the fit', () => {
+  const b = { fits: true, tps: 20, bits: 4, size: 5, where: 'CPU' }, hw = pc(32, null, { diskFree: 50 });
+  hw.ram.free = 10;
+  assert.deepEqual(nowOf(hw, b), { memory: 'Enough, 10.0 GB free', disk: null, tight: false, short: false });
+  assert.match(nowOf(hw, { ...b, tight: true }).memory, /^Insufficient/);
+  assert.equal(nowOf({ ...hw, diskFree: 4 }, b).disk, 'Insufficient, 4.0 GB free');
+  assert.match(nowOf(hw, { ...b, where: 'GPU' }).memory, /Not checked/);
+  assert.equal(nowOf({ ...hw, simulated: true }, b).short, false);
+});
+
+test('speeds say whether they come from benchmarks, and reproduce them', () => {
+  const llama7b = { params: 7, active: 7, context: 4096 }, q = { ...q4, size: 3.82 };
+  for (const [gpu, tps] of [['RTX 4090', 186], ['RTX 3060', 76], ['RX 7900 XTX', 183], ['Arc B580', 70]]) {
+    const b = evalQuant(pc(32, gpu), llama7b, q, 2048);
+    near(b.tps, tps, 0.02); assert.equal(b.bench, gpu);
+  }
+  assert.equal(evalQuant(pc(32, 'RTX 3050'), llama7b, q, 2048).bench, null);      // no published result
+  assert.equal(evalQuant(pc(32), llama7b, q, 2048).bench, null);                    // CPU
+  assert.equal(evalQuant(pc(64, 'RTX 4090'), dense8, { ...q4, size: 40 }, 2048).bench, null); // split with the CPU
+  assert.deepEqual(lookupApple('Apple M4 Max').bench, { chip: 'M4 Max', tps: 70 });
+});
+
+test('details separate the model limit from what this PC can hold', () => {
+  const hw = pc(16), [m] = rate(hw, analyse(hw, [{ ...dense8, name: 'x', license: 'mit', downloads: 1, uses: ['General'], quants: [q4] }], 8192));
+  const c = Object.fromEntries(describe(hw, m).context.map(r => [r[0], r[2]]));
+  assert.equal(c['Model limit'], '128K tokens');
+  assert.match(c['On your PC'], /^up to 32K, using \d+\.\d GB$/);
+});
+
+test('licenses are named, not filed under "other"', () => {
+  assert.equal(licenseOf({ license: 'other', license_name: 'LFM1.0' }), 'lfm1.0');
+  assert.equal(licenseOf(null, ['license:mit']), 'mit');
+  assert.equal(licenseLine('apache-2.0'), 'Apache 2.0');
+  assert.equal(licenseLine('gpl-3.0'), 'GPL 3.0');
+  assert.equal(licenseLine('openmdw-1.1'), 'OpenMDW 1.1');
+  assert.equal(licenseLine('lfm1.0'), 'LFM 1.0 (custom terms)');
 });
 
 test('uses come from the name first, then tags', () => {
@@ -142,7 +180,7 @@ test('filters', () => {
   assert.ok(applyFilters(all, { fit: 'Good' }).every(m => ['Excellent', 'Good'].includes(m.fit)));
   const sizes = ['Small', 'Medium', 'Large'].map(size => applyFilters(all, { size }).length);
   assert.equal(sizes.reduce((a, b) => a + b), all.length);
-  assert.ok(applyFilters(all, { license: 'Open' }).every(m => m.license !== 'other'));
+  assert.ok(applyFilters(all, { license: 'Open' }).every(m => /^(apache|mit|openmdw)/.test(m.license)));
   assert.equal(applyFilters(all, { task: 'Any' }).length, all.length);
   assert.ok(recommend(all, { task: 'Medical' }).length);
 });

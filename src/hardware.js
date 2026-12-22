@@ -37,7 +37,7 @@ export async function detect() {
 export function makeGpu(name, vram) {
   const known = lookupGpu(name);
   const size = vram || (known?.vram || 0) * GIB;
-  return { name: cleanName(name), vram: size, bandwidth: known?.bandwidth ?? guessBandwidth(size), guessed: !known };
+  return { name: cleanName(name), vram: size, bandwidth: known?.bandwidth ?? guessBandwidth(size), guessed: !known, bench: known?.bench ?? null };
 }
 
 async function nvidiaGpus() {
@@ -97,11 +97,12 @@ async function mac(hw) {
   if (brand.trim()) hw.cpu.name = cleanName(brand);
   hw.cpu.cores = parseInt(cores, 10) || null;
   if (os.arch() === 'arm64' || /apple/i.test(hw.cpu.name)) {
-    const bw = lookupApple(hw.cpu.name);
+    const chip = lookupApple(hw.cpu.name);
     hw.unified = true;
     hw.ram.type = 'unified';
-    hw.ram.bandwidth = bw ?? 100;
-    hw.ram.assumed = !bw;
+    hw.ram.bandwidth = chip?.bandwidth ?? 100;
+    hw.ram.bench = chip?.bench ?? null;
+    hw.ram.assumed = !chip;
   }
 }
 

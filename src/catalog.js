@@ -5,7 +5,7 @@ import { usesOf } from './recommend.js';
 
 const HF = 'https://huggingface.co';
 const TTL = 12 * 3600e3;
-const VERSION = 2;
+const VERSION = 3;
 const cacheFile = () => path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'willitrun-ai', 'models.json');
 const snapshotFile = new URL('../data/snapshot.json', import.meta.url);
 
@@ -103,6 +103,12 @@ export function parseConfig(cfg, params) {
   return out;
 }
 
+/** Labs with their own terms are filed as "other", with the real name beside it. */
+export function licenseOf(card, tags = []) {
+  const id = [card?.license].flat()[0] || tags.find(t => t.startsWith('license:'))?.slice(8) || 'unknown';
+  return String(id === 'other' && card?.license_name ? card.license_name : id).toLowerCase().slice(0, 60);
+}
+
 const FIELDS = ['gguf', 'createdAt', 'downloads', 'pipeline_tag', 'baseModels', 'tags'].map(x => `&expand[]=${x}`).join('');
 const list = (author, sort, n) => get(`/api/models?author=${author}&filter=gguf&sort=${sort}&direction=-1&limit=${n}${FIELDS}`);
 
@@ -128,7 +134,7 @@ export async function fetchCatalog(onProgress = () => {}) {
   const models = await pool(chosen, 12, async m => {
     const [tree, st, cfg0] = await Promise.all([
       get(`/api/models/${m.id}/tree/main?recursive=true`),
-      get(`/api/models/${m.base}?expand[]=safetensors&expand[]=createdAt&expand[]=tags`),
+      get(`/api/models/${m.base}?expand[]=safetensors&expand[]=createdAt&expand[]=tags&expand[]=cardData`),
       get(`/${m.base}/resolve/main/config.json`).catch(() => null),
     ]);
     const short = m.base.split('/')[1];
@@ -147,7 +153,7 @@ export async function fetchCatalog(onProgress = () => {}) {
       context: m.gguf.context_length, created: (st?.createdAt || m.createdAt).slice(0, 10), downloads: m.downloads,
       vision: m.pipeline_tag === 'image-text-to-text' || m.pipeline_tag === 'any-to-any',
       uses: usesOf(short, st?.tags || [], /^(image-text-to-text|any-to-any)$/.test(m.pipeline_tag || '')),
-      license: (m.tags || []).find(t => t.startsWith('license:'))?.slice(8) || 'unknown', quants,
+      license: licenseOf(st?.cardData, m.tags), quants,
     };
   });
   const good = models.filter(Boolean);

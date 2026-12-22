@@ -52,7 +52,7 @@ const padStart = (s, n) => ' '.repeat(Math.max(0, n - plain(s).length)) + s;
 export const clean = s => String(s).replace(/[^\x20-\x7e]/g, '');
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 2) + '..' : s);
 export const termWidth = () => Math.max(24, Math.min(process.stdout.columns || 110, 130));
-/** Word wrap; words longer than a line (commands, URLs) are split. */
+/** Word wrap; words longer than a line (URLs) are split. */
 export function wrapText(s, width) {
   const out = []; let cur = '';
   for (let word of s.split(' ')) {
@@ -77,8 +77,6 @@ export function wrapColored(s, width, indent = 2) {
 const squash = s => s.toLowerCase().replace(/[^a-z0-9.]/g, '');
 export const matches = (m, query) => [m.name, m.id, labName(m.lab)].some(s => squash(s).includes(squash(query)));
 export const isExactly = (m, query) => [m.name, m.id].some(s => squash(s) === squash(query));
-export const tag = b => b.name;
-export const command = (m, b) => (b.files === 1 ? `ollama run hf.co/${m.repo}:${tag(b)}` : `llama-server -hf ${m.repo}:${tag(b)}`);
 export const quality = n => ({ 1: 'very rough', 2: 'rough', 3: 'reduced', 4: 'good', 5: 'very good', 6: 'near original', 8: 'like original', 16: 'original' }[n] || '');
 export function rule(title, w = termWidth()) {
   if (title.length + 4 > w) title = cut(title.replace(/ \(.*\)$/, '').replace(' MODELS RUN ON THIS PC', ' MODELS RUN HERE'), w - 4);

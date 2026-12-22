@@ -37,8 +37,29 @@ const APPLE = {
   'm2': 100, 'm2 pro': 200, 'm2 max': 400, 'm2 ultra': 800,
   'm3': 100, 'm3 pro': 150, 'm3 max': 400, 'm3 ultra': 819,
   'm4': 120, 'm4 pro': 273, 'm4 max': 546,
-  'm5': 153, 'm5 pro': 307, 'm5 max': 614,
+  'm5': 153, 'm5 pro': 307, 'm5 max': 614, 'm5 ultra': 1228, 'm6': 170,
 };
+
+// Published llama.cpp results: tokens/s writing with Llama 2 7B Q4_0 (3.82 GB).
+// github.com/ggml-org/llama.cpp discussions 15013 (CUDA), 10879 (Vulkan) and 4167
+// (Apple), read December 2026. Apple chips use the slower of their GPU sizes.
+export const BENCH_GB = 3.82;
+const BENCH = {
+  'rtx 5090': 290, 'rtx 5080': 182, 'rtx 5070 ti': 177, 'rtx 5070': 128, 'rtx 5060 ti': 91,
+  'rtx 4090': 186, 'rtx 4080 super': 148, 'rtx 4080': 142, 'rtx 4070 ti super': 132, 'rtx 4070 ti': 111, 'rtx 4070 super': 109, 'rtx 4070': 92, 'rtx 4060 ti': 64,
+  'rtx 3090 ti': 171, 'rtx 3090': 158, 'rtx 3080': 140, 'rtx 3070': 79, 'rtx 3060 ti': 87, 'rtx 3060': 76, 'rtx 2080 ti': 108,
+  'gtx 1660': 41, 'gtx 1080 ti': 62, 'gtx 1060': 28,
+  'rtx 5090 laptop': 156, 'rtx 4060 laptop': 60, 'rtx 4050 laptop': 44, 'rtx 3070 laptop': 64,
+  'rtx pro 6000': 274, 'rtx 6000 ada': 176, 'rtx 4000 ada': 62, 'rtx a6000': 139, 'rtx a5000': 130, 'rtx a4000': 84,
+  'h100': 268, 'a100': 191, 'v100': 129, 'tesla t4': 46, 'tesla p40': 55,
+  'rx 9070 xt': 139, 'rx 9070': 120, 'rx 9060 xt': 71, 'rx 7900 xtx': 183, 'rx 7900 xt': 134, 'rx 7900 gre': 116, 'rx 7800 xt': 121, 'rx 7600 xt': 53, 'rx 7600': 58,
+  'rx 6900 xt': 108, 'rx 6800 xt': 100, 'rx 6800': 101, 'rx 6750 xt': 82, 'rx 6700 xt': 84, 'rx 6650 xt': 62, 'rx 6600 xt': 54, 'rx 6600': 51, 'rx 5700 xt': 71,
+  'arc b580': 70, 'arc b570': 50, 'arc a770': 53,
+  'm1': 14.1, 'm1 pro': 35.5, 'm1 max': 54.6, 'm1 ultra': 74.9, 'm2': 21.7, 'm2 pro': 37.9, 'm2 max': 61, 'm2 ultra': 88.6,
+  'm3': 21.3, 'm3 pro': 30.6, 'm3 max': 56.6, 'm3 ultra': 88.4, 'm4': 24.1, 'm4 pro': 49.6, 'm4 max': 70,
+  'm5': 31.9, 'm5 pro': 66.3, 'm5 max': 120, 'm5 ultra': 179, 'm6': 35.7,
+};
+const benchOf = key => (BENCH[key] ? { chip: key.replace(/\b(rtx|gtx|rx|ti|xtx|xt|gre|h|a|b|v|t|p|m)(?=\d|\b)/g, x => x.toUpperCase()).replace(/\b(pro|max|ultra|super|ada|laptop|tesla|arc)\b/g, x => x[0].toUpperCase() + x.slice(1)).replace(/ TI\b/, ' Ti'), tps: BENCH[key] } : null);
 
 const norm = s => ` ${String(s).toLowerCase().replace(/\((r|tm)\)/g, ' ').replace(/(rtx|gtx|rx)(?=\d)/g, '$1 ')
   .replace(/(\d)(ti|xtx|xt)\b/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ').trim()} `;
@@ -51,13 +72,14 @@ export function lookupGpu(name) {
   for (const key of Object.keys(TABLE)) {
     if (n.includes(` ${key} `) && (!best || key.length > best.length)) best = key;
   }
-  return best && { key: best, bandwidth: TABLE[best][0], vram: TABLE[best][1] };
+  return best && { key: best, bandwidth: TABLE[best][0], vram: TABLE[best][1], bench: benchOf(best) };
 }
 
 export function lookupApple(chip) {
   const m = norm(chip).match(/ (m\d+)(?: (pro|max|ultra))? /);
   if (!m) return null;
-  return APPLE[m[2] ? `${m[1]} ${m[2]}` : m[1]] ?? null;
+  const key = m[2] ? `${m[1]} ${m[2]}` : m[1];
+  return APPLE[key] ? { bandwidth: APPLE[key], bench: benchOf(key) } : null;
 }
 
 /** GPUs with no memory of their own: they borrow system RAM. */

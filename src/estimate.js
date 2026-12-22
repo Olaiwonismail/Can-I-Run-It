@@ -1,3 +1,5 @@
+import { BENCH_GB } from './gpus.js';
+
 // Fit and speed maths. Everything is in GB (1e9 bytes) and GB/s.
 //
 // Generating one token means reading every active weight once, so
@@ -9,6 +11,13 @@ const EFF = {
   unified: { dense: 0.52, moe: 0.38 },
 };
 const OVERHEAD = { gpu: 0.0015, ram: 0.004, unified: 0.003 };  // fixed seconds per token
+/** Seconds per token on a GPU. With a published result for this chip, scale from
+ *  that; otherwise work it out from memory bandwidth. */
+function gpuSeconds(bytes, chip, kind, eff, overhead) {
+  if (!chip.bench) return bytes / (chip.bandwidth * eff[kind]) + overhead;
+  const rate = BENCH_GB * chip.bench.tps * (kind === 'moe' ? eff.moe / eff.dense : 1);
+  return bytes / rate + overhead * Math.max(0, 1 - bytes / BENCH_GB);     // the result already includes its own overhead
+}
 const RUNTIME = 0.6;                                             // compute buffers, GB
 
 // Thin-laptop chips (i5-1245U, Ryzen 7 7840U, Core Ultra 7 155U) throttle within
@@ -61,14 +70,16 @@ export function evalQuant(hw, model, q, ctx) {
   const base = { ...q, kv, need: work + (ssd ? 0 : table), ssd, ctx };
   if (!where) return { ...base, fits: false, short: work - (b.vram + b.ram) };
 
-  if (hw.unified) secs = perToken / (hw.ram.bandwidth * EFF.unified[kind]) + OVERHEAD.unified;
+  if (hw.unified) secs = gpuSeconds(perToken, hw.ram, kind, EFF.unified, OVERHEAD.unified);
   else {
-    const gbw = Math.min(...hw.gpus.map(g => g.bandwidth));
-    secs = (share ? (perToken * share) / (gbw * EFF.gpu[kind]) + OVERHEAD.gpu : 0)
+    secs = (share ? Math.max(...hw.gpus.map(g => gpuSeconds(perToken * share, g, kind, EFF.gpu, OVERHEAD.gpu))) : 0)
       + (share < 1 ? (perToken * (1 - share)) / (hw.ram.bandwidth * EFF.ram[kind] * sustained(hw)) + OVERHEAD.ram : 0);
   }
   const tps = 1 / secs;
-  return { ...base, fits: true, where, gpuShare: share, tps, verdict: verdictFor(tps).id,
+  // Only call it benchmark-based when every byte runs on chips with a result.
+  const chips = hw.unified ? [hw.ram] : hw.gpus;
+  const bench = where === 'GPU' && chips.every(c => c.bench) ? chips[0].bench.chip : null;
+  return { ...base, bench, fits: true, where, gpuShare: share, tps, verdict: verdictFor(tps).id,
     tight: !hw.unified && hw.platform !== 'darwin' && hw.ram.free != null && where !== 'GPU'
       && base.need * (1 - share) > hw.ram.free };
 }
@@ -92,8 +103,10 @@ export function maxContext(hw, model, q) {
   let best = 0;
   for (let c = 4096; c <= (model.context || 131072); c *= 2) {
     const r = evalQuant(hw, model, q, c);
-    if (r.fits && r.where === q.where) best = c; else break;
+    if (r.fits && r.where === q.where) best = c; else return best;
   }
+  const all = evalQuant(hw, model, q, model.context || 131072);      // limits that are not a power of two
+  if (all.fits && all.where === q.where) best = model.context || 131072;
   return best;
 }
 
