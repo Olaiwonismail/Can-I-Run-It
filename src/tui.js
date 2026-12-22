@@ -6,7 +6,7 @@ import { analyse, evalQuant } from './estimate.js';
 import { fallback, measureSpeed, saveMeasured } from './measure.js';
 import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from './recommend.js';
 import { openUrl, pageUrl } from './open.js';
-import { clean, gb, labName, logoColumn, logoFor, matches, mem, speed, wrapText } from './render.js';
+import { clean, gb, labName, logoColumn, logoFor, matches, mem, quality, speed, wrapText } from './render.js';
 
 const COLOR = { Excellent: 'greenBright', Good: 'cyanBright', Limited: 'yellowBright', 'Too big': 'gray' };
 const SORTS = [
@@ -27,7 +27,7 @@ export function keyBar(keys, width) {
   let use = keys;
   const size = () => use.reduce((n, [k, l]) => n + k.length + l.length + 5, -2);
   while (use.length > 1 && size() > width) { const least = Math.min(...use.map(k => k[2])); use = use.filter(k => k[2] !== least); }
-  return clip(use.flatMap(([k, l], i) => [span(` ${k} `, { color: '#000000', backgroundColor: 'cyanBright' }), span(` ${l}${i < use.length - 1 ? '  ' : ''}`, { color: 'whiteBright' })]), width);
+  return clip(use.flatMap(([k, l], i) => [span(` ${k} `, { color: '#000000', backgroundColor: 'cyanBright' }), span(` ${l}${i < use.length - 1 ? '  ' : ''}`, { bold: true })]), width);
 }
 
 /** List columns for a width: speed goes first when space runs out, then use. */
@@ -40,7 +40,9 @@ const columns = w => [
 const tailOf = (w, get) => columns(w).map(c => fit(get(c), c[1])).join('  ');
 export function rowText(m, width, n) {
   const tail = tailOf(width, c => c[2](m)), lead = n ? `${String(n).padStart(2)} ` : '';
-  return { name: lead + fit(clean(m.name).replace(/^NVIDIA-(?=.)/, ''), width - tail.length - 4 - lead.length), tail };
+  // Only the speed and the fit take the colour of the fit.
+  const cells = columns(width).map((c, i, a) => ({ t: fit(c[2](m), c[1]) + (i < a.length - 1 ? '  ' : ''), rated: c[0] === 'FIT' || c[0] === 'TOK/S' }));
+  return { name: lead + fit(clean(m.name).replace(/^NVIDIA-(?=.)/, ''), width - tail.length - 4 - lead.length), cells };
 }
 export function headText(width, numbered) {
   const tail = tailOf(width, c => c[0]);
@@ -65,37 +67,93 @@ function logoSpans(lab, small) {
 /** Everything about one model as ready-made lines, `width` wide. */
 export function detailLines(hw, m, ctx, width) {
   const b = m.best, out = [], side = logoColumn(width), logo = logoSpans(m.lab, side?.small);
-  let w = side ? side.text : Math.max(12, width);
-  const text = (s, p) => wrapText(s, w).forEach(t => out.push([span(t, p)]));
-  const narrow = w < 34;                                      // shorter labels instead of cut ones
-  const fact = ([long, short, v, tone]) => { const key = narrow ? 9 : 13; wrapText(clean(v), w - key - 1).forEach((t, i) => out.push([span(fit(i ? '' : narrow ? short : long, key) + ' ', dim), span(t, tone ? { color: COLOR[tone], bold: true } : {})])); };
+  const all = Math.max(12, Math.min(width, side ? Math.max(76, side.text) : 76));   // long lines are hard to read
+  const room = () => (side && out.length < logo.length ? side.text : all);          // full width again below the logo
+  const narrow = (side ? side.text : all) < 34;                                     // shorter labels instead of cut ones
+  /** Wraps one line at a time, because the room can change on the way down. */
+  const flow = (s, lead, style) => {
+    const used = lead.reduce((n, x) => n + x.t.length, 0);
+    for (let rest = s, first = true; rest || first; first = false) {
+      const [l] = wrapText(rest, room() - used);
+      out.push([...(first ? lead : [span(' '.repeat(used))]), ...style(l, first)]);
+      rest = rest.slice(l.length).trimStart();
+    }
+  };
+  const text = (s, p) => flow(s, [], t => [span(t, p)]);
+  const head = s => { out.push([]); text(s, { bold: true }); };
+  const point = s => flow(s, [span('- ', dim)], t => [span(t)]);
+  const fact = ([long, short, v, tone]) => flow(clean(v), [span(fit(narrow ? short : long, narrow ? 9 : 13) + ' ', dim)], (t, first) => {
+    const n = tone && first ? t.match(/^[^,]*/)[0].length : 0;                      // colour the rating, not the numbers
+    return n ? [span(t.slice(0, n), { color: COLOR[tone], bold: true }), span(t.slice(n))] : [span(t)];
+  });
   const about = describe(hw, m);
   text(clean(m.name), { bold: true });
   text(`by ${clean(labName(m.lab))}, ${m.created}`, dim);
   out.push([]);
   about.main.forEach(fact);
+  out.push([]);
+  about.about.forEach(fact);
   if (side) {
     while (out.length < logo.length) out.push([]);
-    logo.forEach((l, i) => { const used = out[i].reduce((n, x) => n + x.t.length, 0); out[i] = [...out[i], span(' '.repeat(w + 3 - used)), ...l]; });
-    w = width;
+    logo.forEach((l, i) => { const used = out[i].reduce((n, x) => n + x.t.length, 0); out[i] = [...out[i], span(' '.repeat(side.text + 3 - used)), ...l]; });
   }
-  out.push([]);
-  text('Context length:', dim);
+  head('Context length:');
   about.context.forEach(fact);
-  out.push([]);
-  text(b.fits ? 'Why this fit:' : 'Why it will not run:', dim);
-  why(hw, m).forEach(t => text(t));
-  if (about.running.length) { out.push([]); text('While it runs:', dim); about.running.forEach(t => text(t)); }
-  if (pageUrl(m)) { out.push([]); text('Page:', dim); text(pageUrl(m), { underline: true }); }
-  out.push([]);
+  head(b.fits ? 'Why this fit:' : 'Why it will not run:');
+  why(hw, m).forEach(point);
+  if (about.running.length) { head('While it runs:'); about.running.forEach(point); }
+  head('More:');
   about.more.forEach(fact);
-  out.push([]);
-  out.push([span(fit('VERSION', w - 18) + ' ' + 'FILE SIZE'.padStart(9) + '  ' + 'TOK/S'.padStart(6), dim)]);
-  for (const q of m.quants) {
-    const r = evalQuant(hw, m, q, Math.min(ctx, m.context)), pick = r.name === b.name && b.fits;
-    out.push([span(fit((pick ? '> ' : '  ') + r.name, w - 18) + ' ' + gb(r.size).padStart(9) + '  ' + (r.fits ? speed(r.tps) : '-').padStart(6), { color: r.fits ? COLOR[fitOf(hw, r)] : 'gray', bold: pick })]);
+  if (pageUrl(m)) wrapText(pageUrl(m), all).forEach(t => out.push([span(t, { underline: true })]));
+
+  // Columns stay close together, so a row can be followed across a wide window.
+  const rows = m.quants.map(q => evalQuant(hw, m, q, Math.min(ctx, m.context)));
+  const table = Math.min(all, 58), grade = table >= 46 ? 15 : 0, name = table - 19 - grade;
+  head('Versions:');
+  out.push([span(fit('  NAME', name) + (grade ? fit('QUALITY', grade) : '') + 'FILE SIZE'.padStart(9) + '  ' + 'TOK/S'.padStart(8), dim)]);
+  for (const r of rows) {
+    const pick = r.name === b.name && b.fits, p = { bold: pick, ...(r.fits ? {} : dim) };
+    out.push([span(fit((pick ? '> ' : '  ') + r.name, name) + (grade ? fit(quality(r.bits), grade) : '') + gb(r.size).padStart(9) + '  ', p),
+      span((r.fits ? speed(r.tps) : 'too big').padStart(8), { ...p, color: r.fits ? COLOR[fitOf(hw, r)] : 'gray' })]);
   }
-  if (!side) out.push([], ...logo.map(l => clip(l, w)));       // too narrow for two columns
+  if (!side) out.push([], ...logo.map(l => clip(l, all)));     // too narrow for two columns
+  return out;
+}
+
+/** The keys and the words, behind "?". */
+const HELP = [
+  ['Keys', [
+    ['up/down', 'Move through the list, or scroll the details.'],
+    ['right/left', 'Go into the details and back.'],
+    ['n / p', 'Next or previous model, without leaving the details.'],
+    ['tab', 'Switch between recommended and all models.'],
+    ['/', 'Search by name.'],
+    ['f', 'Filter by task, size, fit or license. x clears it.'],
+    ['s', 'Change the order of all models.'],
+    ['g / G', 'Jump to the start or the end.'],
+    ['m', 'Measure the real speed of this PC, using Ollama. Takes up to two minutes.'],
+    ['o', "Open the model's page in your browser."],
+  ]],
+  ['What the words mean', [
+    ['Fit', 'Excellent runs at 15 or more tokens a second, Good at 6 or more. Limited is slower than that, or had to be squeezed hard to fit.'],
+    ['Tok/s', 'Tokens a second: how fast it writes. A token is roughly three quarters of a word, and 6 a second is about reading speed.'],
+    ['Load', 'How much of your RAM it takes. Light is under 25%, Medium under 50%, Heavy more.'],
+    ['24B', 'Size in billions of parameters. Bigger models usually answer better and need more memory.'],
+    ['Context', 'How much text it can keep in mind at once. More context takes more memory.'],
+    ['Version', 'The same model squeezed to a smaller size (quantization). Q4 is smaller and faster than Q8, and a little less accurate.'],
+    ['*', 'Fits this PC, but there is not enough free RAM or disk at the moment.'],
+  ]],
+];
+export function helpLines(width) {
+  const w = Math.max(12, Math.min(width, 76)), key = w < 40 ? 0 : 12, out = [];
+  for (const [title, items] of HELP) {
+    if (out.length) out.push([]);
+    out.push([span(title + ':', { bold: true })]);
+    for (const [k, t] of items) {
+      if (!key) out.push([span(k, { color: 'cyanBright' })]);
+      wrapText(t, w - (key || 2)).forEach((l, i) => out.push([span(key ? fit(i ? '' : k, key) : '  ', { color: 'cyanBright' }), span(l)]));
+    }
+  }
   return out;
 }
 
@@ -122,6 +180,7 @@ export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, i
   const [notice, setNotice] = useState(initialNotice ? { text: initialNotice, bad: true } : null);
   const [measured, setMeasured] = useState(pcInfo.measured);
   const [task, setTask] = useState(null);                     // text while a speed test runs
+  const [help, setHelp] = useState(null);                     // how far the help is scrolled, or null when closed
   const abort = useRef(null), selected = useRef(null);
   const hw = useMemo(() => ({ ...pcInfo, measured }), [pcInfo, measured]);
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), notice.bad ? 10000 : 5000); return () => clearTimeout(t); }, [notice]);
@@ -136,13 +195,16 @@ export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, i
   const wide = cols >= 98 && rows >= 14;
   const listW = wide ? Math.max(50, Math.min(70, Math.floor(cols * 0.46))) : cols;
   const inner = wide ? listW - 1 : listW;
-  const paneW = wide ? cols - listW - 3 : cols;
+  const paneW = wide ? cols - listW - 4 : cols;
   const full = rows >= 22, roomy = rows >= 14;                // whole PC profile; column headings
   const listH = Math.max(1, rows - (full ? 11 : wide ? 6 : roomy ? 5 : 2));
   const bodyH = rows - 2;                                     // under a title, above the keys
   const lines = current && (wide || open) ? detailLines(hw, current, ctx, paneW) : [];
+  const helped = help == null ? [] : helpLines(cols - 1), helpMax = Math.max(0, helped.length - bodyH), helpTop = Math.min(help ?? 0, helpMax);
   const onRight = wide && inDetails && mode === 'list' && !!current;
   const maxScroll = Math.max(0, lines.length - bodyH), top = Math.min(scroll, maxScroll);
+
+  const place = (t, max) => (!max ? '' : t >= max ? 'end' : t ? `${Math.round((t / max) * 100)}%, more below` : 'more below');
 
   // New speeds can reorder the list: stay on the same model.
   useEffect(() => { const i = list.findIndex(m => m.id === selected.current); if (measured !== pcInfo.measured) setCursor(Math.max(0, i)); }, [measured]);
@@ -172,6 +234,12 @@ export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, i
       return reset();
     }
     if (input === 'q') return exit();
+    if (help != null) {
+      if (k.escape || k.return || k.leftArrow || input === '?') return setHelp(null);
+      const by = k.downArrow || input === 'j' ? 1 : k.upArrow || input === 'k' ? -1 : k.pageDown || input === ' ' ? bodyH : k.pageUp ? -bodyH : 0;
+      return setHelp(Math.max(0, Math.min(helpMax, helpTop + by)));
+    }
+    if (input === '?') return setHelp(0);
     if (mode === 'filters') {
       const f = FILTERS[filterRow], n = f.options.length;
       const turn = d => { setFilters(c => ({ ...c, [f.key]: f.options[(f.options.indexOf(c[f.key] || 'Any') + d + n) % n] })); reset(); };
@@ -219,18 +287,24 @@ export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, i
   });
 
   // [key, what it does, importance]: the least important go first when space runs out.
-  const tester = ['m', 'measure speed', 1.5], page = ['o', cols >= 80 ? 'open page' : 'page', 3.5];
-  const keys = mode === 'typing' ? [['enter', 'keep', 2], ['esc', 'clear', 1]]
+  const tester = ['m', 'measure speed', 1.5], page = ['o', wide ? 'open page' : 'page', 3.5], ask = ['?', 'help', 3.7];
+  const keys = help != null ? [...(helpMax ? [['up/down', 'scroll', 1]] : []), ['esc', 'close help', 3], ['q', 'quit', 2]] : mode === 'typing' ? [['enter', 'keep', 2], ['esc', 'clear', 1]]
     : mode === 'filters' ? [['up/down', 'choose', 2], ['left/right', 'change', 3], ['x', 'clear', 1], ['enter', 'done', 4]]
-      : open && !wide ? [['up/down', 'scroll', 2], ['n/p', 'next/prev', 1], tester, page, ['esc', 'back', 4], ['q', 'quit', 3]]
-        : onRight ? [['up/down', 'scroll', 2], ['left', 'back to list', 4], ['n/p', 'next/prev', 1], tester, page, ['q', 'quit', 3]]
-        : [['up/down', 'move', 1], ...(wide ? [['right', 'details', 6]] : [['enter', 'details', 7]]), ['f', 'filter', 5], ['/', 'search', 4], ['tab', !wide ? 'view' : tab ? 'recommended' : 'all models', 3], tester, page, ...(tab ? [['s', 'sort', 2]] : []), ['q', 'quit', 6]];
+      : open && !wide ? [['up/down', 'scroll', 2], ['n/p', 'next/prev', 1], tester, page, ask, ['esc', 'back', 5], ['q', 'quit', 3]]
+        : onRight ? [['up/down', 'scroll', 2], ['left', 'back to list', 4], ['n/p', 'next/prev', 1], tester, page, ask, ['q', 'quit', 3]]
+        : [['up/down', 'move', 1], ...(wide ? [['right', 'details', 6]] : [['enter', 'details', 7]]), ['f', 'filter', 5], ['/', 'search', 4], ['tab', !wide ? (tab ? 'top' : 'all') : tab ? 'recommended' : 'all models', 3], tester, page, ask, ...(tab ? [['s', 'sort', 2]] : []), ['q', 'quit', 6]];
   const footer = task ? line('keys', [span(fit(` Speed test: ${clean(task)}   `, Math.max(0, cols - 11)), { color: 'cyanBright', bold: true }), ...clip(keyBar([['esc', 'stop', 1]], 11), cols)]) : notice ? line('keys', [span(fit(` ${notice.text}`, cols), { color: notice.bad ? 'yellowBright' : 'greenBright', bold: true })]) : line('keys', keyBar(keys, cols));
 
-  if (open && !wide && current) {
-    const more = maxScroll ? ` ${Math.round((top / maxScroll) * 100)}%` : '';
+  if (help != null) {
     return h(Box, { flexDirection: 'column', height: rows, width: cols },
-      line('t', [span(fit(`< ${at + 1} of ${list.length}${more}`, cols), dim)]),
+      line('t', clip([span('HELP', { bold: true, color: 'cyanBright' }), span(helpMax ? `   ${place(helpTop, helpMax)}` : '', dim)], cols)),
+      h(Box, { flexDirection: 'column', height: bodyH }, ...helped.slice(helpTop, helpTop + bodyH).map((l, i) => line(i, l.length ? l : [span(' ')]))),
+      footer);
+  }
+  if (open && !wide && current) {
+    const more = maxScroll ? `   ${place(top, maxScroll)}` : '';
+    return h(Box, { flexDirection: 'column', height: rows, width: cols },
+      line('t', [span(fit(`< model ${at + 1} of ${list.length}${more}`, cols), dim)]),
       h(Box, { flexDirection: 'column', height: bodyH }, ...lines.slice(top, top + bodyH).map((l, i) => line(i, l.length ? l : [span(' ')]))),
       footer);
   }
@@ -247,26 +321,27 @@ export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, i
   const tabs = names.flatMap((n, i) => [span(` ${n} ${views[i].length} `, i === tab ? { inverse: true, bold: true } : dim), span(' ')]);
   const chosen = active.length ? span(`filter: ${active.join(', ')}`, { color: 'cyanBright' }) : null;
   const star = starNote(hw, list), low = span(star && `   ${star}`, { color: 'yellowBright' });
+  /** The note about * matters more than the order, so it stays when only one fits. */
+  const besides = part => (star && part.t.length + star.length + 3 > inner ? [span(star, { color: 'yellowBright' })] : [part, low]);
   const status = mode === 'typing' || (query && tab === 1) ? [span('/', { color: 'cyanBright' }), span(query + (mode === 'typing' ? '_' : ''), { bold: true }), span(`  ${list.length} found  `, dim), ...(chosen ? [chosen] : [])]
-    : chosen ? [chosen, low] : tab === 0 ? (cols < 48 && star ? [span(star, { color: 'yellowBright' })] : [span('best first', dim), low])
-      : [span(`sorted by ${SORTS[sort][0]}`, dim), span(list.length > listH ? `, ${at + 1} of ${list.length}` : '', dim), low];
+    : chosen ? [chosen, low] : besides(span(tab ? `sorted by ${SORTS[sort][0]}${list.length > listH ? `, ${at + 1} of ${list.length}` : ''}` : 'best first', dim));
 
-  const sel = onRight ? { backgroundColor: '#3a3a3a' } : { inverse: true };   // muted while the details are active
+  const sel = onRight ? { backgroundColor: '#3a3a3a', color: '#ffffff' } : { inverse: true };   // muted while the details are active
   const first = Math.max(0, Math.min(at - Math.floor(listH / 2), list.length - listH));
   const body = mode === 'filters' ? FILTERS.map((f, i) => {
     const v = filters[f.key] || 'Any', on = i === filterRow, note = f.notes?.[v];
     return line(f.key, clip([span(`${on ? '>' : ' '} ${fit(f.label, 8)}`, on ? { bold: true } : dim), span(`${on ? '<' : ' '} ${v} ${on ? '>' : ' '}`, v === 'Any' ? { bold: on } : { color: 'cyanBright', bold: true }), span(note ? ` ${note}` : '', dim)], inner));
   }) : list.length ? list.slice(first, first + listH).map((m, i) => {
     const r = rowText(m, inner, tab === 0 ? first + i + 1 : 0), on = first + i === at;
-    return line(m.id, [span(`${on ? '>' : ' '} ${r.name}`, on ? { ...sel, bold: true } : m.best.fits ? {} : dim), span('  ', on ? sel : {}), span(r.tail, { color: COLOR[m.fit], ...(on ? sel : {}) })]);
+    return line(m.id, [span(`${on ? '>' : ' '} ${r.name}`, on ? { ...sel, bold: true } : m.best.fits ? {} : dim), span('  ', on ? sel : {}), ...r.cells.map(c => span(c.t, { ...(m.best.fits ? {} : dim), ...(on ? sel : {}), ...(c.rated && !(on && sel.inverse) ? { color: COLOR[m.fit] } : {}) }))]);
   }) : [line('none', [span(fit(active.length ? '  Nothing matches. Press x to clear.' : query ? '  Nothing matches. Press esc to clear.' : '  Nothing fits this PC. See all with tab.', inner), { color: 'yellowBright' })])];
 
   const heading = mode === 'filters' ? fit('  FILTER THE LIST', inner) : headText(inner, tab === 0);
   const left = h(Box, { flexDirection: 'column', width: listW, flexShrink: 0 }, ...pc, line('tabs', clip(tabs, inner)),
     ...(roomy ? [line('status', clip(status, inner)), line('h', [span(heading, dim)])] : []), ...body);
   // 3. Details of the selected model, always visible when there is room.
-  const right = wide && h(Box, { flexDirection: 'column', width: paneW + 3, height: bodyH + 1, borderStyle: 'classic', borderColor: onRight ? 'cyanBright' : 'gray', borderTop: false, borderBottom: false, borderRight: false, paddingLeft: 2 },
-    sideTitle('rt', 'DETAILS', onRight, paneW, !maxScroll ? '' : top >= maxScroll ? 'end' : top ? `${Math.round((top / maxScroll) * 100)}%, more below` : 'more below'),
+  const right = wide && h(Box, { flexDirection: 'column', width: paneW + 4, height: bodyH + 1, borderStyle: 'classic', borderColor: onRight ? 'cyanBright' : 'gray', borderTop: false, borderBottom: false, borderRight: false, paddingLeft: 2 },
+    sideTitle('rt', 'DETAILS', onRight, paneW, place(top, maxScroll)),
     ...lines.slice(top, top + bodyH).map((l, i) => line(i, l.length ? l : [span(' ')])));
   return h(Box, { flexDirection: 'column', height: rows, width: cols },
     h(Box, { flexGrow: 1 }, left, right),

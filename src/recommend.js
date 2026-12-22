@@ -1,6 +1,6 @@
 // Turns the raw numbers into advice: how well a model fits, what it is for,
 // which ones to show first, and why.
-import { budgets, diskNeed, diskOk, evalQuant, maxContext, VERDICTS } from './estimate.js';
+import { budgets, diskNeed, diskOk, evalQuant, maxContext, shownSpeed, VERDICTS } from './estimate.js';
 import { count, ctxText, gb, mem, params, quality, speed } from './render.js';
 
 export const FITS = ['Excellent', 'Good', 'Limited', 'Too big'];
@@ -8,8 +8,9 @@ export const FITS = ['Excellent', 'Good', 'Limited', 'Too big'];
  *  free at the moment is a separate question, answered by nowOf(). */
 export function fitOf(hw, b) {
   if (!b.fits) return 'Too big';
-  if (b.tps < 6 || b.bits < 4) return 'Limited';
-  return b.tps >= 15 ? 'Excellent' : 'Good';
+  const tps = shownSpeed(b.tps);
+  if (tps < 6 || b.bits < 4) return 'Limited';
+  return tps >= 15 ? 'Excellent' : 'Good';
 }
 
 /** The use someone would pick it for comes first. Tags only add extra ones,
@@ -86,7 +87,7 @@ function contextRows(hw, m) {
 /** How far to trust an estimate. RAM speed only matters when the CPU does some of the work. */
 function estimateNote(hw, b) {
   if ((b.where !== 'GPU' || hw.unified) && hw.ram.assumed) return hw.unified ? 'Estimate, very rough: this chip is not in the table yet' : 'Estimate, very rough: RAM speed unknown';
-  if (b.where !== 'GPU' && hw.ram.timed) return `Estimate from timed ${b.where === 'CPU' ? 'RAM' : 'memory'} speed, +/-35%`;
+  if (b.where !== 'GPU' && hw.ram.timed) return `Estimate from timed ${b.where === 'CPU' ? 'RAM' : 'memory'} speed, +/-40%`;
   return `Estimate from ${b.where === 'CPU' ? 'RAM' : 'memory'} speed, +/-30%`;
 }
 
@@ -115,21 +116,23 @@ export function describe(hw, m) {
   const b = m.best, now = nowOf(hw, b), load = loadOf(hw, b);
   return {
     running: load?.notes || [],
+    // The answer first: does it fit, how fast, how heavy. The rating is the part before the comma.
     main: [
       ['Hardware fit', 'Fit', m.fit, m.fit],
-      load && ['Load on PC', 'Load', load.text, LOAD_TONE[load.level]],
-      now.memory && ['Memory now', 'Now', now.memory, now.tight ? 'Limited' : null],
-      now.disk && ['Disk now', 'Disk', now.disk, 'Limited'],
-      !b.fits && ['Est. memory', 'Memory', gb(b.need)],
       b.fits && [b.measured ? 'Speed' : 'Est. speed', 'Speed', `${speed(b.tps)} tokens/sec`],
       b.fits && ['Speed source', 'Source', b.measured ? `Measured on this PC, ${b.measured.at}` : b.adjusted ? `Adjusted to a test on this PC (${b.adjusted.name}, ${b.adjusted.at})` : b.bench ? `Benchmarks of ${b.bench}, scaled to this model` : estimateNote(hw, b)],
+      load ? ['Load on PC', 'Load', load.text, LOAD_TONE[load.level]] : ['Est. memory', 'Memory', gb(b.need)],
+      now.memory && ['Memory now', 'Now', now.memory, now.tight ? 'Limited' : null],
+      now.disk && ['Disk now', 'Disk', now.disk, 'Limited'],
+    ].filter(Boolean),
+    about: [
+      ['File size', 'File', gb(b.size)],
       b.fits && ['Quantization', 'Version', `${b.name}, ${quality(b.bits)} quality`],
       ['License', 'License', licenseLine(m.license)],
       ['Good for', 'Good for', m.uses.join(', ')],
     ].filter(Boolean),
     context: contextRows(hw, m),
     more: [
-      ['File size', 'File', gb(b.size)],
       b.fits && ['Runs on', 'Runs on', b.where === 'GPU+CPU' ? `GPU ${Math.round(b.gpuShare * 100)}%, rest on CPU` : b.where],
       ['Model size', 'Size', `${params(m.params)} parameters${m.active < m.params ? `, ${params(m.active)} active per token` : ''}`],
       b.fits && b.ssd && ['Lookup table', 'Extra', 'read from your SSD'],

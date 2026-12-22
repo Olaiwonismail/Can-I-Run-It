@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { createElement as h } from 'react';
 import { render } from 'ink';
-import { App, detailLines, keyBar } from '../src/tui.js';
+import { App, detailLines, helpLines, keyBar } from '../src/tui.js';
 import { opener, pageUrl } from '../src/open.js';
 import { rate } from '../src/recommend.js';
 import { logoColumn, logoFor, setFineLogos, supportsFine } from '../src/render.js';
@@ -190,4 +190,29 @@ test('resizing switches between one and two panes', async () => {
   assert.match(await t.resize(120, 30), /Hardware fit/);
   await t.press('q');
   await t.done;
+});
+
+test('? explains the keys and the words, and goes back to where you were', async () => {
+  const t = start(80, 24);
+  await t.press('\x1b[B', '\r');
+  const before = t.stdout.last;
+  assert.match(before, /\? +help/);
+  assert.match(await t.press('?'), /HELP +more below[^]*Keys:[^]*up\/down/);
+  assert.match(await t.press('G', ' '), /Context +How much text/);
+  assert.equal(await t.press('\x1b'), before);
+  await t.press('/', '?');
+  assert.doesNotMatch(t.stdout.last, /HELP/);                 // typing a "?" is just typing
+  for (const w of [20, 39, 40, 79, 200]) assert.ok(helpLines(w).every(l => l.reduce((n, s) => n + s.t.length, 0) <= w), `help at ${w}`);
+  await t.press('\x1b', 'q');
+  await t.done;
+});
+
+test('details: ratings stand out, points are separate, long lines stay readable', () => {
+  const m = rate(hw, all).find(x => x.best.fits && x.quants.length > 5), lines = detailLines(hw, m, 8192, 200), text = lines.map(l => l.map(s => s.t).join(''));
+  const load = lines.find(l => l[0].t.startsWith('Load on PC'));
+  assert.match(load[1].t, /^(Light|Medium|Heavy)$/);
+  assert.ok(load[1].p.color && !load[2].p?.color);
+  assert.ok(text.filter(l => l.startsWith('- ')).length >= 5);
+  assert.ok(text.slice(text.indexOf('Versions:')).every(l => l.length <= 58));
+  assert.ok(text.indexOf('Versions:') > text.indexOf('While it runs:'));
 });

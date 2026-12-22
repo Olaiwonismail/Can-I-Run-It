@@ -31,7 +31,9 @@ export const VERDICTS = [
   { id: 'SLOW', min: 2, note: 'usable if you are patient' },
   { id: 'CRAWL', min: 0, note: 'loads, but painful' },
 ];
-export const verdictFor = tps => VERDICTS.find(v => tps >= v.min);
+/** The speed as it is shown, so two models that both read ~6.0 get the same rating. */
+export const shownSpeed = tps => (tps >= 10 ? Math.round(tps) : Math.round(tps * 10) / 10);
+export const verdictFor = tps => VERDICTS.find(v => shownSpeed(tps) >= v.min);
 
 export function budgets(hw) {
   const total = hw.ram.total;

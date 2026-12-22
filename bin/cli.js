@@ -176,16 +176,17 @@ function showAll(hw, results) {
 }
 
 function showCard(hw, m) {
-  const about = describe(hw, m), row = ([k, , v, tone]) => `${r.dim(r.padEnd(k, 13))} ${tone ? r.bold(paintFit(tone)).replace(tone, r.clean(v)) : r.clean(v)}`;
-  r.beside([r.bold(r.clean(m.name)), r.dim(`by ${r.clean(r.labName(m.lab))}, ${m.created}`), '', ...about.main.map(row)], m.lab).forEach(l => say(l));
+  const about = describe(hw, m), row = ([k, , v, tone]) => `${r.dim(r.padEnd(k, 13))} ${tone ? r.clean(v).replace(/^[^,]+/, x => r.bold(paintFit(tone)).replace(tone, x)) : r.clean(v)}`;
+  r.beside([r.bold(r.clean(m.name)), r.dim(`by ${r.clean(r.labName(m.lab))}, ${m.created}`), '', ...about.main.map(row), '', ...about.about.map(row)], m.lab).forEach(l => say(l));
   say();
   about.context.forEach(x => tell(`  ${row(x)}`, 16));
   say();
-  why(hw, m).forEach(t => tell(`  ${t}`));
+  say(`  ${r.bold(m.best.fits ? 'Why this fit:' : 'Why it will not run:')}`);
+  why(hw, m).forEach(t => tell(`  - ${t}`, 4));
   say();
   if (about.running.length) {
-    say(`  ${r.dim('While it runs:')}`);
-    about.running.forEach(t => tell(`  ${t}`));
+    say(`  ${r.bold('While it runs:')}`);
+    about.running.forEach(t => tell(`  - ${t}`, 4));
     say();
   }
   about.more.forEach(x => tell(`  ${row(x)}`, 16));

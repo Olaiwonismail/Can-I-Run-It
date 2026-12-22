@@ -8,7 +8,8 @@ import { Worker } from 'node:worker_threads';
 const MB = 1 << 20;
 /** Programs never reach the speed RAM is sold at, and the rest of the maths uses
  *  the sold speed. An i5-1245U (83 GB/s) read 59 GB/s here on Windows and 52 under
- *  WSL. Chips range from roughly 0.65 to 0.9, so expect about +/-25%. */
+ *  WSL. Chips range from roughly 0.65 to 0.9, and a warm laptop
+ *  reads up to a third too low. */
 const REACHED = 0.75;
 
 /** systemd 248 and later publish the memory modules to every user, no root needed. */
@@ -58,17 +59,27 @@ export async function readSpeed({ threads = Math.min(32, os.availableParallelism
   }
 }
 
+/** Whether other programs leave the processor mostly free. If not, the timing comes out too low. */
+async function isQuiet() {
+  const look = () => os.cpus().reduce((a, { times: t }) => ({ idle: a.idle + t.idle, all: a.all + t.user + t.nice + t.sys + t.irq + t.idle }), { idle: 0, all: 0 });
+  const a = look();
+  await new Promise(done => { setTimeout(done, 250); });
+  const b = look();
+  return b.all > a.all && (b.idle - a.idle) / (b.all - a.all) > 0.6;
+}
+
 /** Approximate RAM speed in GB/s, or null. Kept between runs so that estimates
  *  don't shift and a saved speed test stays valid. */
-export async function approximateRam(hw, { refresh, read = readSpeed } = {}) {
+export async function approximateRam(hw, { refresh, read = readSpeed, quiet = isQuiet } = {}) {
   const file = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'can-i-run-it', 'ram.json');
   const key = `${hw.cpu.name}|${Math.round(hw.ram.total)}`;
   let old = 0;
   try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d.key === key && d.bandwidth > 3) old = d.bandwidth; } catch { /* first run */ }
   if (old && !refresh) return old;
-  const got = await read(), bandwidth = got ? Math.round(got / REACHED) : 0;
+  const calm = await quiet(), got = await read(), bandwidth = got ? Math.round(got / REACHED) : 0;
   if (old && Math.abs(bandwidth - old) < old * 0.1) return old;            // the same, give or take
   if (bandwidth <= 3) return old || null;
+  if (!calm) return Math.max(old, bandwidth);                            // busy: good enough for now, not worth keeping
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ key, bandwidth })); } catch { /* still used for this run */ }
   return bandwidth;
 }

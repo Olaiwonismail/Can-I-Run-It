@@ -9,9 +9,9 @@ import { lookupGpu, lookupApple, isIntegrated } from '../src/gpus.js';
 import { mac, ramBandwidth, makeGpu, override, osName, GIB } from '../src/hardware.js';
 import { approximateRam, modulesFromUdev, readSpeed } from '../src/ram.js';
 import { licenseOf, parseQuants, parseConfig, sizeFromName, familyKey } from '../src/catalog.js';
-import { evalQuant, bestQuant, analyse, diskOk } from '../src/estimate.js';
+import { evalQuant, bestQuant, analyse, diskOk, shownSpeed } from '../src/estimate.js';
 import { applyFilters, describe, fitOf, FITS, licenseLine, loadOf, nowOf, rate, profile, recommend, starNote, usesOf, why } from '../src/recommend.js';
-import { logoFor, clean } from '../src/render.js';
+import { logoFor, clean, speed } from '../src/render.js';
 
 const snapshot = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
 const pc = (ram, gpu, extra = {}) => ({ platform: 'linux', unified: false, ram: { total: ram * GIB, free: null, bandwidth: 80 }, gpus: gpu ? [makeGpu(gpu)] : [], ...extra });
@@ -53,13 +53,14 @@ test('RAM speed is timed when it is not reported', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ciri-ram-')), old = process.env.XDG_CACHE_HOME;
   process.env.XDG_CACHE_HOME = dir;
   try {
-    const hw = { cpu: { name: 'Test CPU' }, ram: { total: 34 } };
-    assert.equal(await approximateRam(hw, { read: async () => null }), null);
-    assert.equal(await approximateRam(hw, { read: async () => 60 }), 80);
-    assert.equal(await approximateRam(hw, { read: async () => 30 }), 80);                   // kept between runs
-    assert.equal(await approximateRam(hw, { read: async () => 57, refresh: true }), 80);    // a small wobble changes nothing
-    assert.equal(await approximateRam(hw, { read: async () => 30, refresh: true }), 40);
-    assert.equal(await approximateRam({ ...hw, cpu: { name: 'Other' } }, { read: async () => 15 }), 20);
+    const quiet = async () => true, hw = { cpu: { name: 'Test CPU' }, ram: { total: 34 } };
+    assert.equal(await approximateRam(hw, { quiet, read: async () => null }), null);
+    assert.equal(await approximateRam(hw, { quiet: async () => false, read: async () => 30 }), 40);  // busy: used once, not kept
+    assert.equal(await approximateRam(hw, { quiet, read: async () => 60 }), 80);
+    assert.equal(await approximateRam(hw, { quiet, read: async () => 30 }), 80);                   // kept between runs
+    assert.equal(await approximateRam(hw, { quiet, read: async () => 57, refresh: true }), 80);    // a small wobble changes nothing
+    assert.equal(await approximateRam(hw, { quiet, read: async () => 30, refresh: true }), 40);
+    assert.equal(await approximateRam({ ...hw, cpu: { name: 'Other' } }, { quiet, read: async () => 15 }), 20);
     assert.equal(await readSpeed({ free: 1e8 }), null);                                     // too little memory to try
     const real = await readSpeed({ threads: 2 });
     assert.ok(real > 1 && real < 1000, String(real));
@@ -252,7 +253,7 @@ test('CLI rejects bad input with a readable message', () => {
 test('the speed source says how the RAM speed is known', () => {
   const src = ram => { const hw = { ...pc(32), ram: { ...pc(32).ram, ...ram } }, m = rate(hw, analyse(hw, snapshot.models, 8192)).find(x => x.best.fits); return JSON.stringify(describe(hw, m, 8192)); };
   assert.match(src({}), /Estimate from RAM speed, \+\/-30%/);
-  assert.match(src({ timed: true }), /Estimate from timed RAM speed, \+\/-35%/);
+  assert.match(src({ timed: true }), /Estimate from timed RAM speed, \+\/-40%/);
   assert.match(src({ assumed: true }), /RAM speed unknown/);
 });
 
@@ -295,4 +296,10 @@ test('how heavy a model is on the PC', () => {
   assert.equal(both.text, 'Heavy, 20.0 GB RAM + 20.0 GB video memory');
   assert.match(both.notes[1], /processor and graphics card are busy/);
   assert.match(loadOf({ ...pc(32), unified: true }, b(20, 'GPU', 1)).text, /^Heavy, 20\.0 GB of 32 GB RAM$/);
+});
+
+test('the rating agrees with the speed that is shown', () => {
+  const at = tps => fitOf(pc(32), { fits: true, bits: 4, tps });
+  assert.deepEqual([5.94, 5.96, 6.02, 14.4, 14.6, 15].map(at), ['Limited', 'Good', 'Good', 'Good', 'Excellent', 'Excellent']);
+  for (const t of [1.23, 5.96, 9.9, 14.6, 71.2]) assert.equal(speed(t), `~${t < 10 ? shownSpeed(t).toFixed(1) : shownSpeed(t)}`);
 });
