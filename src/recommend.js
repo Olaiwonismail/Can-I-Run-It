@@ -95,8 +95,9 @@ function estimateNote(hw, b) {
  *  goes by how much RAM it takes, because that is what other apps run out of. */
 export function loadOf(hw, b) {
   if (!b.fits) return null;
-  const card = !hw.unified && b.where !== 'CPU', all = card && b.where === 'GPU';
-  const ram = all ? 0 : b.need * (card ? 1 - b.gpuShare : 1), part = ram / hw.ram.total;
+  const card = !hw.unified && b.where !== 'CPU', all = card && b.where === 'GPU' && !(b.table && !b.ssd);
+  const table = b.ssd ? 0 : b.table || 0;                                  // a lookup table is never put on the card
+  const ram = card ? b.need - (b.need - table) * b.gpuShare : b.need, part = ram / hw.ram.total;
   const vram = hw.gpus.reduce((a, g) => a + g.vram, 0);
   const level = part < 0.25 ? 'Light' : part < 0.5 ? 'Medium' : 'Heavy';
   const text = `${level}, ${all ? `${gb(b.need)}, ${Math.round((b.need / vram) * 100)}% of video memory` : card ? `${gb(ram)} RAM + ${gb(b.need - ram)} video memory` : `${gb(b.need)} of ${mem(hw.ram.total)} RAM`}`;

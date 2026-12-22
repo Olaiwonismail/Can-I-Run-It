@@ -290,7 +290,9 @@ test('how heavy a model is on the PC', () => {
   assert.equal(loadOf(pc(32), b(12.4)).text, 'Medium, 12.4 GB of 32 GB RAM');
   assert.match(loadOf(pc(32), b(12.4)).notes[0], /^With 8K of context it leaves about 20 GB of RAM/);
   const card = loadOf(pc(16, 'RTX 4090'), b(20, 'GPU', 1));               // bigger than RAM, but none of it is in RAM
-  assert.equal(card.text, 'Light, 20.0 GB of 24 GB video memory');
+  assert.equal(card.text, 'Light, 20.0 GB, 78% of video memory');
+  assert.equal(loadOf(pc(32, 'RTX 4090'), { ...b(30, 'GPU', 1), table: 12 }).text, 'Medium, 12.0 GB RAM + 18.0 GB video memory');   // the table stays in RAM
+  assert.equal(loadOf(pc(32, 'RTX 4090'), { ...b(18, 'GPU', 1), table: 40, ssd: true }).text, 'Light, 18.0 GB, 70% of video memory');
   assert.match(card.notes[1], /graphics card is busy/);
   const both = loadOf(pc(32, 'RTX 4090'), b(40, 'GPU+CPU', 0.5));
   assert.equal(both.text, 'Heavy, 20.0 GB RAM + 20.0 GB video memory');

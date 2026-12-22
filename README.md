@@ -19,15 +19,7 @@ Nothing about your PC is sent anywhere, and it works offline.
 
 ## Install
 
-You need Node 22 or newer. If you don't have it:
-
-| System | Get Node |
-| --- | --- |
-| Windows | `winget install OpenJS.NodeJS.LTS`, then open a new terminal |
-| macOS | `brew install node` |
-| Linux | `sudo snap install node --classic` |
-
-Or download it from [nodejs.org](https://nodejs.org/en/download). Then run `npx spec2model`.
+It runs on Windows, macOS and Linux, and needs Node 22 or newer. `npx spec2model` runs it without installing anything.
 
 To keep it on your PC, run `npm install -g spec2model`. After that, `spec2model` is enough.
 
