@@ -99,7 +99,7 @@ export function loadOf(hw, b) {
   const ram = all ? 0 : b.need * (card ? 1 - b.gpuShare : 1), part = ram / hw.ram.total;
   const vram = hw.gpus.reduce((a, g) => a + g.vram, 0);
   const level = part < 0.25 ? 'Light' : part < 0.5 ? 'Medium' : 'Heavy';
-  const text = `${level}, ${all ? `${gb(b.need)} of ${mem(vram)} video memory` : card ? `${gb(ram)} RAM + ${gb(b.need - ram)} video memory` : `${gb(b.need)} of ${mem(hw.ram.total)} RAM`}`;
+  const text = `${level}, ${all ? `${gb(b.need)}, ${Math.round((b.need / vram) * 100)}% of video memory` : card ? `${gb(ram)} RAM + ${gb(b.need - ram)} video memory` : `${gb(b.need)} of ${mem(hw.ram.total)} RAM`}`;
   return { level, text, notes: [
     all ? 'It stays in video memory, so your RAM is left for other apps.' : `With ${ctxText(b.ctx)} of context it leaves about ${mem(hw.ram.total - ram)} of RAM for the system and your other apps.`,
     all ? 'Your graphics card is busy while it answers, so games and video editing will slow down.'

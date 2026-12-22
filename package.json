@@ -39,6 +39,12 @@
     "hardware",
     "cli"
   ],
+  "homepage": "https://github.com/Olaiwonismail/spec2model#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Olaiwonismail/spec2model.git"
+  },
+  "bugs": "https://github.com/Olaiwonismail/spec2model/issues",
   "license": "MIT",
   "devDependencies": {
     "esbuild": "^0.28.2",
