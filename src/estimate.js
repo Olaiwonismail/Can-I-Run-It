@@ -70,16 +70,21 @@ export function evalQuant(hw, model, q, ctx) {
   const base = { ...q, kv, need: work + (ssd ? 0 : table), ssd, ctx };
   if (!where) return { ...base, fits: false, short: work - (b.vram + b.ram) };
 
-  if (hw.unified) secs = gpuSeconds(perToken, hw.ram, kind, EFF.unified, OVERHEAD.unified);
+  // Results from a speed test on this very PC correct everything else.
+  const real = hw.simulated ? null : hw.measured, onGpu = real?.GPU?.factor || 1, onCpu = real?.CPU?.factor || 1;
+  if (hw.unified) secs = gpuSeconds(perToken, hw.ram, kind, EFF.unified, OVERHEAD.unified) / onGpu;
   else {
-    secs = (share ? Math.max(...hw.gpus.map(g => gpuSeconds(perToken * share, g, kind, EFF.gpu, OVERHEAD.gpu))) : 0)
-      + (share < 1 ? (perToken * (1 - share)) / (hw.ram.bandwidth * EFF.ram[kind] * sustained(hw)) + OVERHEAD.ram : 0);
+    secs = (share ? Math.max(...hw.gpus.map(g => gpuSeconds(perToken * share, g, kind, EFF.gpu, OVERHEAD.gpu))) / onGpu : 0)
+      + (share < 1 ? ((perToken * (1 - share)) / (hw.ram.bandwidth * EFF.ram[kind] * sustained(hw)) + OVERHEAD.ram) / onCpu : 0);
   }
-  const tps = 1 / secs;
+  const exact = real?.exact?.[`${model.repo}:${q.name}`.toLowerCase()];
+  const tps = exact?.tps || 1 / secs;
+  const parts = [(hw.unified || share) && real?.GPU, !hw.unified && share < 1 && real?.CPU].filter(x => x !== false && x !== 0);
+  const measured = exact ? { at: exact.at } : null, adjusted = !exact && parts.every(Boolean) ? parts.at(-1) : null;
   // Only call it benchmark-based when every byte runs on chips with a result.
   const chips = hw.unified ? [hw.ram] : hw.gpus;
   const bench = where === 'GPU' && chips.every(c => c.bench) ? chips[0].bench.chip : null;
-  return { ...base, bench, fits: true, where, gpuShare: share, tps, verdict: verdictFor(tps).id,
+  return { ...base, bench, measured, adjusted, fits: true, where, gpuShare: share, tps, verdict: verdictFor(tps).id,
     tight: !hw.unified && hw.platform !== 'darwin' && hw.ram.free != null && where !== 'GPU'
       && base.need * (1 - share) > hw.ram.free };
 }
@@ -118,4 +123,5 @@ export function analyse(hw, models, ctx) {
 }
 
 /** Leave a little breathing room on the drive. */
-export const diskOk = (hw, q) => hw.simulated || hw.diskFree == null || q.size + 2 <= hw.diskFree;
+export const diskNeed = q => q.size + 2;
+export const diskOk = (hw, q) => hw.simulated || hw.diskFree == null || diskNeed(q) <= hw.diskFree;

@@ -4,18 +4,19 @@ import fs from 'node:fs';
 import { detect, override } from '../src/hardware.js';
 import { loadCatalog } from '../src/catalog.js';
 import { analyse, evalQuant } from '../src/estimate.js';
-import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, why } from '../src/recommend.js';
+import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from '../src/recommend.js';
 import { pageUrl } from '../src/open.js';
+import { loadMeasured, measureSpeed, saveMeasured } from '../src/measure.js';
 import * as r from '../src/render.js';
 
 const HELP = `
-Usage: npx willitrun-ai [model] [options]
+Usage: npx can-i-run-it-ai [model] [options]
 
 In a terminal this opens an interactive view. Piped output, or --plain, prints a report.
 
-  npx willitrun-ai              check this PC against the latest open models
-  npx willitrun-ai qwen         only models matching "qwen"
-  npx willitrun-ai qwen3.5-9b   full details for one model
+  npx can-i-run-it-ai              check this PC against the latest open models
+  npx can-i-run-it-ai qwen         only models matching "qwen"
+  npx can-i-run-it-ai qwen3.5-9b   full details for one model
 
 Filters:
   --task <use>     general, coding, reasoning, images, agents or medical
@@ -26,6 +27,7 @@ Filters:
 Options:
   --all            list every model, including the ones that will not fit
   --ctx <tokens>   conversation length to plan for (default 8192)
+  --measure        test this PC's real speed with a model you already have in Ollama
   --plain          print a report instead of the interactive view
   --json           machine-readable output
   --refresh        ignore the 12-hour cache and fetch the model list again
@@ -51,7 +53,7 @@ async function main() {
   let args;
   try {
     args = parseArgs({ allowPositionals: true, options: {
-      all: { type: 'boolean' }, ctx: { type: 'string' }, json: { type: 'boolean' }, plain: { type: 'boolean' }, ascii: { type: 'boolean' }, refresh: { type: 'boolean' }, offline: { type: 'boolean' },
+      all: { type: 'boolean' }, ctx: { type: 'string' }, json: { type: 'boolean' }, plain: { type: 'boolean' }, ascii: { type: 'boolean' }, measure: { type: 'boolean' }, refresh: { type: 'boolean' }, offline: { type: 'boolean' },
       'no-color': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
       task: { type: 'string' }, size: { type: 'string' }, fit: { type: 'string' }, license: { type: 'string' },
       ram: { type: 'string' }, vram: { type: 'string' }, gpu: { type: 'string' },
@@ -82,10 +84,15 @@ async function main() {
   const interactive = !o.json && !o.plain && process.stdout.isTTY && process.stdin.isTTY;
   if (!o.json && !interactive) say('\n' + r.banner() + '\n');
   status('Checking your hardware and the latest models...');
-  let hw, cat;
+  let hw, cat, tested;
   try {
     [hw, cat] = await Promise.all([detect(), loadCatalog({ refresh: o.refresh, offline: o.offline, onProgress: m => status(`Fetching the latest models: ${m}`) })]);
-    hw = override(hw, what);
+    hw = override({ ...hw, measured: loadMeasured(hw) }, what);
+    if (o.measure) {
+      const t = await measureSpeed(hw, { models: cat.models, onStep: s => status(`Speed test: ${s}`) });
+      hw.measured = saveMeasured(hw, t);
+      tested = t;
+    }
   } catch (e) { status(''); fail(e.message); }
   if (process.stderr.isTTY && !o.json) process.stderr.write('\r\x1b[2K');
 
@@ -108,6 +115,7 @@ async function main() {
     await runTui({ hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
     return;
   }
+  if (tested) tell(r.green(`  Measured ${r.speed(tested.tps)} tokens/s with ${r.clean(tested.name)}.${tested.factor ? ' Speeds below are adjusted to it.' : ''}\n`));
   showHardware(hw);
   if (exact || (query && results.length === 1)) showDetail(hw, results[0], ctx);
   else if (query || o.all) showAll(hw, results);
@@ -140,13 +148,13 @@ const COLUMNS = [
   { head: 'RELEASED', get: m => m.created, drop: 9 },
 ];
 
-const starNote = list => { if (list.some(m => m.low)) tell(r.yellow('  * fits this PC, but there is not enough free memory or disk right now')); };
+const showNote = (hw, list) => { const note = starNote(hw, list); if (note) tell(r.yellow(`  ${note}`)); };
 
 function showRecommended(hw, best, pool) {
   say(r.rule('MODELS THAT FIT YOUR PC'));
   if (!best.length) { tell(r.yellow(pool.length ? '  None of these models fit in this much memory.' : '  No model matches those filters.')); return say(); }
   r.table([{ head: '#', get: m => String(best.indexOf(m) + 1).padStart(2), max: 2, fixed: true }, ...COLUMNS], best).forEach(l => say(l));
-  starNote(best);
+  showNote(hw, best);
   say();
   const top = best[0];
   say(r.rule('BEST MATCH'));
@@ -160,7 +168,7 @@ function showRecommended(hw, best, pool) {
 function showAll(hw, results) {
   const sorted = [...results].sort((a, b) => b.best.fits - a.best.fits || b.created.localeCompare(a.created));
   say(r.rule(`${sorted.filter(m => m.best.fits).length} OF ${sorted.length} MODELS RUN ON THIS PC (newest first)`));
-  if (sorted.length) { r.table(COLUMNS, sorted).forEach(l => say(l)); starNote(sorted); }
+  if (sorted.length) { r.table(COLUMNS, sorted).forEach(l => say(l)); showNote(hw, sorted); }
   else tell(r.yellow('  No model matches those filters.'));
   say();
 }
@@ -199,8 +207,8 @@ function showFooter(cat) {
   const age = Math.round((Date.now() - Date.parse(cat.fetched)) / 3600e3);
   const when = age < 1 ? 'just now' : age < 48 ? `${age}h ago` : `${Math.round(age / 24)} days ago`;
   if (cat.source === 'saved') tell(r.yellow(`  Offline: using a model list saved ${when}.`));
-  tell(r.dim(`  Speeds are estimates (about +/-30%) for short chats. Model list: Hugging Face, ${when}.`));
-  tell(r.dim('  Details: npx willitrun-ai <model>   Filters and options: npx willitrun-ai --help'));
+  tell(r.dim(`  Speeds are for short chats. "Speed source" in a model's details says how sure each one is. Model list: Hugging Face, ${when}.`));
+  tell(r.dim('  Details: npx can-i-run-it-ai <model>   Filters and options: npx can-i-run-it-ai --help'));
   say();
 }
 

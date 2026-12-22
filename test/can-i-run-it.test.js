@@ -7,7 +7,7 @@ import { lookupGpu, lookupApple, isIntegrated } from '../src/gpus.js';
 import { ramBandwidth, makeGpu, override, osName, GIB } from '../src/hardware.js';
 import { licenseOf, parseQuants, parseConfig, sizeFromName, familyKey } from '../src/catalog.js';
 import { evalQuant, bestQuant, analyse, diskOk } from '../src/estimate.js';
-import { applyFilters, describe, fitOf, FITS, licenseLine, nowOf, rate, recommend, usesOf, why } from '../src/recommend.js';
+import { applyFilters, describe, fitOf, FITS, licenseLine, nowOf, rate, recommend, starNote, usesOf, why } from '../src/recommend.js';
 import { logoFor, clean } from '../src/render.js';
 
 const snapshot = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
@@ -24,7 +24,7 @@ test('GPU names resolve to the right card', () => {
   assert.equal(lookupGpu('AMD Radeon RX 7900 XTX').key, 'rx 7900 xtx');
   assert.equal(lookupGpu('Intel(R) Arc(TM) B580 Graphics').key, 'arc b580');
   assert.equal(lookupGpu('Mystery 9000'), null);
-  assert.equal(lookupApple('Apple M4 Pro'), 273);
+  assert.equal(lookupApple('Apple M4 Pro').bandwidth, 273);
 });
 
 test('built-in graphics are not mistaken for real GPUs', () => {
@@ -131,11 +131,17 @@ test('fit combines memory, speed and quality, not what is free right now', () =>
 test('what is free right now is reported separately from the fit', () => {
   const b = { fits: true, tps: 20, bits: 4, size: 5, where: 'CPU' }, hw = pc(32, null, { diskFree: 50 });
   hw.ram.free = 10;
-  assert.deepEqual(nowOf(hw, b), { memory: 'Enough, 10.0 GB free', disk: null, tight: false, short: false });
+  assert.deepEqual(nowOf(hw, b), { memory: 'Enough, 10.0 GB RAM free', disk: null, tight: false, short: false });
   assert.match(nowOf(hw, { ...b, tight: true }).memory, /^Insufficient/);
-  assert.equal(nowOf({ ...hw, diskFree: 4 }, b).disk, 'Insufficient, 4.0 GB free');
+  assert.equal(nowOf({ ...hw, diskFree: 4 }, b).disk, 'Insufficient, needs 7.0 GB (file + 2 GB spare), 4.0 GB free');
+  assert.equal(nowOf({ ...hw, diskFree: 24.12 }, { ...b, size: 22.14 }).disk, 'Insufficient, needs 24.2 GB (file + 2 GB spare), 24.1 GB free');
   assert.match(nowOf(hw, { ...b, where: 'GPU' }).memory, /Not checked/);
   assert.equal(nowOf({ ...hw, simulated: true }, b).short, false);
+  const ok = { best: b, low: false }, ram = { best: { ...b, tight: true }, low: true };
+  assert.equal(starNote(hw, [ok]), '');
+  assert.equal(starNote(hw, [ok, ram]), '* not enough free RAM right now');
+  assert.equal(starNote({ ...hw, diskFree: 4 }, [{ best: b, low: true }]), '* not enough free disk right now');
+  assert.equal(starNote({ ...hw, diskFree: 4 }, [ram]), '* not enough free RAM or disk right now');
 });
 
 test('speeds say whether they come from benchmarks, and reproduce them', () => {

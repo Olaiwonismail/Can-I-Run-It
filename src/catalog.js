@@ -6,13 +6,13 @@ import { usesOf } from './recommend.js';
 const HF = 'https://huggingface.co';
 const TTL = 12 * 3600e3;
 const VERSION = 3;
-const cacheFile = () => path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'willitrun-ai', 'models.json');
+const cacheFile = () => path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'can-i-run-it', 'models.json');
 const snapshotFile = new URL('../data/snapshot.json', import.meta.url);
 
 async function get(url, tries = 3) {
   for (let i = 0; ; i++) {
     let r;
-    try { r = await fetch(HF + url, { signal: AbortSignal.timeout(15000), headers: { 'user-agent': 'willitrun-ai' } }); }
+    try { r = await fetch(HF + url, { signal: AbortSignal.timeout(15000), headers: { 'user-agent': 'can-i-run-it' } }); }
     catch (e) { if (i + 1 >= tries) throw e; continue; }
     if (r.ok) return r.json();
     if (r.status !== 429 && r.status < 500) return null;      // gated or missing

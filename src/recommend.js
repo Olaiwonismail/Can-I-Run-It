@@ -1,6 +1,6 @@
 // Turns the raw numbers into advice: how well a model fits, what it is for,
 // which ones to show first, and why.
-import { budgets, diskOk, evalQuant, maxContext, VERDICTS } from './estimate.js';
+import { budgets, diskNeed, diskOk, evalQuant, maxContext, VERDICTS } from './estimate.js';
 import { count, ctxText, gb, params, quality, speed } from './render.js';
 
 export const FITS = ['Excellent', 'Good', 'Limited', 'Too big'];
@@ -59,10 +59,18 @@ export const rate = (hw, results) => results.map(m => ({ ...m, uses: m.uses || u
  *  affects the fit. Null when there is nothing to report. */
 export function nowOf(hw, b) {
   if (!b.fits || hw.simulated) return { short: false };
-  const disk = diskOk(hw, b) ? null : `Insufficient, ${gb(hw.diskFree)} free`;
+  // Rounded apart, so a near miss never reads "needs 24.1 GB, 24.1 GB free".
+  const disk = diskOk(hw, b) ? null : `Insufficient, needs ${(Math.ceil(diskNeed(b) * 10) / 10).toFixed(1)} GB (file + 2 GB spare), ${(Math.floor(hw.diskFree * 10) / 10).toFixed(1)} GB free`;
   const memory = hw.unified || hw.platform === 'darwin' ? 'Not checked on Mac' : b.where === 'GPU' ? 'Not checked (video memory)'
-    : hw.ram.free == null ? null : `${b.tight ? 'Insufficient' : 'Enough'}, ${gb(hw.ram.free)} free`;
+    : hw.ram.free == null ? null : `${b.tight ? 'Insufficient' : 'Enough'}, ${gb(hw.ram.free)} RAM free`;
   return { memory, disk, tight: !!b.tight, short: !!(b.tight || disk) };
+}
+
+/** What the * in the lists means, naming only what is actually short. */
+export function starNote(hw, models) {
+  const now = models.filter(m => m.low).map(m => nowOf(hw, m.best));
+  const what = [now.some(n => n.tight) && 'RAM', now.some(n => n.disk) && 'disk'].filter(Boolean).join(' or ');
+  return what ? `* not enough free ${what} right now` : '';
 }
 
 /** Longest conversation that fits without moving to slower memory. */
@@ -85,8 +93,8 @@ export function describe(hw, m) {
       now.memory && ['Memory now', 'Now', now.memory, now.tight ? 'Limited' : null],
       now.disk && ['Disk now', 'Disk', now.disk, 'Limited'],
       ['Est. memory', 'Memory', b.fits ? `${gb(b.need)} at ${ctxText(b.ctx)} context` : gb(b.need)],
-      b.fits && ['Est. speed', 'Speed', `${speed(b.tps)} tokens/sec`],
-      b.fits && ['Speed source', 'Source', b.bench ? `Benchmarks of ${b.bench}, scaled to this model` : `Estimate from ${b.where === 'CPU' ? 'RAM' : 'memory'} speed, +/-30%`],
+      b.fits && [b.measured ? 'Speed' : 'Est. speed', 'Speed', `${speed(b.tps)} tokens/sec`],
+      b.fits && ['Speed source', 'Source', b.measured ? `Measured on this PC, ${b.measured.at}` : b.adjusted ? `Adjusted to a test on this PC (${b.adjusted.name}, ${b.adjusted.at})` : b.bench ? `Benchmarks of ${b.bench}, scaled to this model` : `Estimate from ${b.where === 'CPU' ? 'RAM' : 'memory'} speed, +/-30%`],
       b.fits && ['Quantization', 'Version', `${b.name}, ${quality(b.bits)} quality`],
       ['License', 'License', licenseLine(m.license)],
       ['Good for', 'Good for', m.uses.join(', ')],

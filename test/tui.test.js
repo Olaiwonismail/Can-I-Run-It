@@ -140,6 +140,24 @@ test('o opens the page of the selected model from every view, and says so when i
   await t.done;
 });
 
+test('m measures, shows progress, keeps the selected model, and esc stops it', async () => {
+  let finish, signal;
+  const measure = (h, o) => { o.onStep('warming up test (2 of 3)'); signal = o.signal; return new Promise(r => { finish = r; }); };
+  const t = start(140, 30, { measure, keep: (h, r) => ({ CPU: { factor: r.factor, name: r.name, at: '2026-12-22' }, exact: {} }) });
+  await t.press('2', '\x1b[B', '\x1b[B');
+  const title = () => t.stdout.last.split('\n').find(l => /^> (?!MODELS)/.test(l)).match(/^> +(\S+)/)[1], before = title();
+  assert.match(await t.press('m'), /Speed test: warming up test \(2 of 3\)/);
+  await t.press('\x1b');
+  assert.ok(signal.aborted);
+  assert.match(t.stdout.last, /Speed test stopped/);
+  await t.press('m');
+  finish({ name: 'test', tps: 9, factor: 1.4 });
+  assert.match(await t.press('z'), /Adjusted to a test/);
+  assert.equal(title(), before);
+  await t.press('q');
+  await t.done;
+});
+
 test('links: safe ids only, and no opener over SSH or without a desktop', () => {
   assert.equal(pageUrl({ id: 'Qwen/Qwen3.5-9B' }), 'https://huggingface.co/Qwen/Qwen3.5-9B');
   assert.equal(pageUrl({ id: 'a/b&calc' }), null);

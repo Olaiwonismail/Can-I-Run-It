@@ -1,10 +1,10 @@
 {
-  "name": "willitrun-ai",
+  "name": "can-i-run-it-ai",
   "version": "0.1.0",
   "description": "Checks your PC and tells you which of the latest open-source AI models it can run, how fast, and at what quality.",
   "type": "module",
   "bin": {
-    "willitrun-ai": "bin/cli.js"
+    "can-i-run-it": "bin/cli.js"
   },
   "files": [
     "bin",

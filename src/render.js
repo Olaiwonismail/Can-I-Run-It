@@ -149,9 +149,9 @@ export function table(cols, rows) {
 }
 
 const BANNER = String.raw`
-          _ _ _   _ _                           ___
-__      _(_) | | (_) |_   _ __ _   _ _ __      |__ \
-\ \ /\ / / | | | | | __| | '__| | | | '_ \       / /
- \ V  V /| | | | | | |_  | |  | |_| | | | |     |_|
-  \_/\_/ |_|_|_| |_|\__| |_|   \__,_|_| |_|     (_)`;
-export const banner = () => (termWidth() < 56 ? bold(cyan('WILL IT RUN?')) : BANNER.split('\n').slice(1).map((l, i) => hex(['#22d3ee', '#38bdf8', '#60a5fa', '#818cf8', '#a78bfa'][i], l)).join('\n'));
+                        _                            _  _       ___
+  ___   __ _  _ __     (_)    _ __  _   _  _ __     (_)| |_    |__ \
+ / __| / _' || '_ \    | |   | '__|| | | || '_ \    | || __|     / /
+| (__ | (_| || | | |   | |   | |   | |_| || | | |   | || |_     |_|
+ \___| \__,_||_| |_|   |_|   |_|    \__,_||_| |_|   |_| \__|    (_)`;
+export const banner = () => (termWidth() < 72 ? bold(cyan('CAN I RUN IT?')) : BANNER.split('\n').slice(1).map((l, i) => hex(['#22d3ee', '#38bdf8', '#60a5fa', '#818cf8', '#a78bfa'][i], l)).join('\n'));

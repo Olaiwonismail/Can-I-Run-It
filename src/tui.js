@@ -1,9 +1,10 @@
 // Interactive view. Every line is measured and cut here, so nothing depends on
 // the terminal wrapping for us, and it stays tidy down to about 30 columns.
-import { createElement as h, useState, useMemo, useEffect } from 'react';
+import { createElement as h, useState, useMemo, useEffect, useRef } from 'react';
 import { render, Box, Text, useApp, useInput, useWindowSize } from 'ink';
-import { evalQuant } from './estimate.js';
-import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, why } from './recommend.js';
+import { analyse, evalQuant } from './estimate.js';
+import { measureSpeed, saveMeasured } from './measure.js';
+import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from './recommend.js';
 import { openUrl, pageUrl } from './open.js';
 import { clean, gb, labName, logoColumn, logoFor, matches, mem, speed, wrapText } from './render.js';
 
@@ -39,7 +40,7 @@ const columns = w => [
 const tailOf = (w, get) => columns(w).map(c => fit(get(c), c[1])).join('  ');
 export function rowText(m, width, n) {
   const tail = tailOf(width, c => c[2](m)), lead = n ? `${String(n).padStart(2)} ` : '';
-  return { name: lead + fit(clean(m.name), width - tail.length - 4 - lead.length), tail };
+  return { name: lead + fit(clean(m.name).replace(/^NVIDIA-(?=.)/, ''), width - tail.length - 4 - lead.length), tail };
 }
 export function headText(width, numbered) {
   const tail = tailOf(width, c => c[0]);
@@ -104,7 +105,7 @@ function sideTitle(key, name, on, width, note = '') {
   return line(key, clip([span(`${on ? '>' : ' '} ${name} `, on ? { color: '#000000', backgroundColor: 'cyanBright' } : dim), span(' ' + (on ? '=' : '-').repeat(rest) + (note ? ` ${note}` : ''), on ? { color: 'cyanBright' } : dim)], width));
 }
 
-export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl }) {
+export function App({ hw: pcInfo, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl, measure = measureSpeed, keep = saveMeasured }) {
   const win = useWindowSize(), { exit } = useApp();
   const cols = Math.max(20, size?.columns ?? win.columns ?? 80), rows = Math.max(8, (size?.rows ?? win.rows ?? 24) - 1);
   const [tab, setTab] = useState(initialQuery ? 1 : 0);
@@ -118,9 +119,13 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
   const [scroll, setScroll] = useState(0);
   const [inDetails, setInDetails] = useState(false);          // wide view: which side the arrows control
   const [notice, setNotice] = useState(null);
-  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), 4000); return () => clearTimeout(t); }, [notice]);
+  const [measured, setMeasured] = useState(pcInfo.measured);
+  const [task, setTask] = useState(null);                     // text while a speed test runs
+  const abort = useRef(null), selected = useRef(null);
+  const hw = useMemo(() => ({ ...pcInfo, measured }), [pcInfo, measured]);
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), notice.bad ? 10000 : 5000); return () => clearTimeout(t); }, [notice]);
 
-  const models = useMemo(() => rate(hw, raw).map(m => ({ ...m, low: nowOf(hw, m.best).short })), [hw, raw]);
+  const models = useMemo(() => rate(hw, analyse(hw, raw, ctx)).map(m => ({ ...m, low: nowOf(hw, m.best).short })), [hw, raw, ctx]);
   const views = useMemo(() => [recommend(models, filters), applyFilters(models, filters).filter(m => matches(m, query))
     .sort((a, b) => (b.best.fits - a.best.fits) || SORTS[sort][1](a, b))], [models, filters, query, sort]);
   const list = views[tab];
@@ -138,8 +143,23 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
   const onRight = wide && inDetails && mode === 'list' && !!current;
   const maxScroll = Math.max(0, lines.length - bodyH), top = Math.min(scroll, maxScroll);
 
+  // New speeds can reorder the list: stay on the same model.
+  useEffect(() => { const i = list.findIndex(m => m.id === selected.current); if (measured !== pcInfo.measured) setCursor(Math.max(0, i)); }, [measured]);
+  useEffect(() => () => abort.current?.abort(), []);
+  const test = async () => {
+    const stop = new AbortController();
+    abort.current = stop; selected.current = current?.id; setNotice(null); setTask('starting');
+    try {
+      const r = await measure(hw, { models: raw, prefer: current?.repo, signal: stop.signal, onStep: s => { if (!stop.signal.aborted) setTask(s); } });
+      if (stop.signal.aborted) return;
+      setMeasured(keep(hw, r));
+      setNotice({ text: `Measured ${speed(r.tps)} tokens/s with ${clean(r.name)}${r.factor ? '. All speeds adjusted.' : ''}` });
+    } catch (e) { if (!stop.signal.aborted) setNotice({ text: clean(e.message), bad: true }); }
+    finally { if (abort.current === stop) { abort.current = null; setTask(null); } }
+  };
+
   const reset = () => { setCursor(0); setScroll(0); };
-  const go = n => { setCursor(Math.max(0, Math.min(list.length - 1, n))); setScroll(0); };
+  const go = n => { selected.current = list[Math.max(0, Math.min(list.length - 1, n))]?.id; setCursor(Math.max(0, Math.min(list.length - 1, n))); setScroll(0); };
   const show = i => { setTab(i); setInDetails(false); reset(); };
   useInput((input, k) => {
     if (notice) setNotice(null);
@@ -162,6 +182,8 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
       else if (input === 'x') { setFilters({}); reset(); }
       return;
     }
+    if (k.escape && task) { abort.current?.abort(); abort.current = null; setTask(null); return setNotice({ text: 'Speed test stopped' }); }
+    if (input === 'm' && !task) { test(); return; }
     if (input === 'o' && current) {
       openPage(pageUrl(current)).then(ok => setNotice(ok ? { text: `Opening ${clean(current.name)} in your browser` } : { text: 'No browser to open here. The address is in the details.', bad: true }));
       return;
@@ -196,13 +218,13 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
   });
 
   // [key, what it does, importance]: the least important go first when space runs out.
-  const page = ['o', cols >= 80 ? 'open page' : 'page', 3.5];
+  const tester = ['m', 'measure speed', 1.5], page = ['o', cols >= 80 ? 'open page' : 'page', 3.5];
   const keys = mode === 'typing' ? [['enter', 'keep', 2], ['esc', 'clear', 1]]
     : mode === 'filters' ? [['up/down', 'choose', 2], ['left/right', 'change', 3], ['x', 'clear', 1], ['enter', 'done', 4]]
-      : open && !wide ? [['up/down', 'scroll', 2], ['n/p', 'next/prev', 1], page, ['esc', 'back', 4], ['q', 'quit', 3]]
-        : onRight ? [['up/down', 'scroll', 2], ['left', 'back to list', 4], ['n/p', 'next/prev', 1], page, ['q', 'quit', 3]]
-        : [['up/down', 'move', 1], ...(wide ? [['right', 'details', 6]] : [['enter', 'details', 7]]), ['f', 'filter', 5], ['/', 'search', 4], ['tab', !wide ? 'view' : tab ? 'recommended' : 'all models', 3], page, ...(tab ? [['s', 'sort', 2]] : []), ['q', 'quit', 6]];
-  const footer = notice ? line('keys', [span(fit(` ${notice.text}`, cols), { color: notice.bad ? 'yellowBright' : 'greenBright', bold: true })]) : line('keys', keyBar(keys, cols));
+      : open && !wide ? [['up/down', 'scroll', 2], ['n/p', 'next/prev', 1], tester, page, ['esc', 'back', 4], ['q', 'quit', 3]]
+        : onRight ? [['up/down', 'scroll', 2], ['left', 'back to list', 4], ['n/p', 'next/prev', 1], tester, page, ['q', 'quit', 3]]
+        : [['up/down', 'move', 1], ...(wide ? [['right', 'details', 6]] : [['enter', 'details', 7]]), ['f', 'filter', 5], ['/', 'search', 4], ['tab', !wide ? 'view' : tab ? 'recommended' : 'all models', 3], tester, page, ...(tab ? [['s', 'sort', 2]] : []), ['q', 'quit', 6]];
+  const footer = task ? line('keys', [span(fit(` Speed test: ${clean(task)}   `, Math.max(0, cols - 11)), { color: 'cyanBright', bold: true }), ...clip(keyBar([['esc', 'stop', 1]], 11), cols)]) : notice ? line('keys', [span(fit(` ${notice.text}`, cols), { color: notice.bad ? 'yellowBright' : 'greenBright', bold: true })]) : line('keys', keyBar(keys, cols));
 
   if (open && !wide && current) {
     const more = maxScroll ? ` ${Math.round((top / maxScroll) * 100)}%` : '';
@@ -223,9 +245,9 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
   const names = cols >= 36 ? ['Recommended', 'All models'] : ['Top', 'All'];
   const tabs = names.flatMap((n, i) => [span(` ${n} ${views[i].length} `, i === tab ? { inverse: true, bold: true } : dim), span(' ')]);
   const chosen = active.length ? span(`filter: ${active.join(', ')}`, { color: 'cyanBright' }) : null;
-  const low = list.some(m => m.low) ? span('   * not enough free right now', { color: 'yellowBright' }) : span('');
+  const star = starNote(hw, list), low = span(star && `   ${star}`, { color: 'yellowBright' });
   const status = mode === 'typing' || (query && tab === 1) ? [span('/', { color: 'cyanBright' }), span(query + (mode === 'typing' ? '_' : ''), { bold: true }), span(`  ${list.length} found  `, dim), ...(chosen ? [chosen] : [])]
-    : chosen ? [chosen, low] : tab === 0 ? [span('best first', dim), low]
+    : chosen ? [chosen, low] : tab === 0 ? (cols < 48 && star ? [span(star, { color: 'yellowBright' })] : [span('best first', dim), low])
       : [span(`sorted by ${SORTS[sort][0]}`, dim), span(list.length > listH ? `, ${at + 1} of ${list.length}` : '', dim), low];
 
   const sel = onRight ? { backgroundColor: '#3a3a3a' } : { inverse: true };   // muted while the details are active
