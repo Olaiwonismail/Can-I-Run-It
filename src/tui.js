@@ -85,6 +85,7 @@ export function detailLines(hw, m, ctx, width) {
   out.push([]);
   text(b.fits ? 'Why this fit:' : 'Why it will not run:', dim);
   why(hw, m).forEach(t => text(t));
+  if (about.running.length) { out.push([]); text('While it runs:', dim); about.running.forEach(t => text(t)); }
   if (pageUrl(m)) { out.push([]); text('Page:', dim); text(pageUrl(m), { underline: true }); }
   out.push([]);
   about.more.forEach(fact);

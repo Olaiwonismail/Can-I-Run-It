@@ -6,11 +6,11 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { lookupGpu, lookupApple, isIntegrated } from '../src/gpus.js';
-import { ramBandwidth, makeGpu, override, osName, GIB } from '../src/hardware.js';
+import { mac, ramBandwidth, makeGpu, override, osName, GIB } from '../src/hardware.js';
 import { approximateRam, modulesFromUdev, readSpeed } from '../src/ram.js';
 import { licenseOf, parseQuants, parseConfig, sizeFromName, familyKey } from '../src/catalog.js';
 import { evalQuant, bestQuant, analyse, diskOk } from '../src/estimate.js';
-import { applyFilters, describe, fitOf, FITS, licenseLine, nowOf, rate, recommend, starNote, usesOf, why } from '../src/recommend.js';
+import { applyFilters, describe, fitOf, FITS, licenseLine, loadOf, nowOf, rate, profile, recommend, starNote, usesOf, why } from '../src/recommend.js';
 import { logoFor, clean } from '../src/render.js';
 
 const snapshot = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
@@ -254,4 +254,45 @@ test('the speed source says how the RAM speed is known', () => {
   assert.match(src({}), /Estimate from RAM speed, \+\/-30%/);
   assert.match(src({ timed: true }), /Estimate from timed RAM speed, \+\/-35%/);
   assert.match(src({ assumed: true }), /RAM speed unknown/);
+});
+
+test('Macs', async () => {
+  const run = async (brand, reports = {}, arch = 'arm64') => {
+    const hw = { platform: 'darwin', os: 'macOS 26', cpu: { name: '' }, ram: { total: 16 * GIB, free: 1, bandwidth: null, type: null, assumed: false }, gpus: [], integrated: [], unified: false };
+    await mac(hw, async (cmd, args) => (cmd.endsWith('sysctl') ? (args[1].includes('brand') ? brand : '8') : reports[args[0]] ? JSON.stringify({ [args[0]]: reports[args[0]] }) : ''), arch);
+    return { hw, facts: Object.fromEntries(profile(hw, { clean, mem: x => `${Math.round(x / GIB)} GB` })) };
+  };
+  const m4 = await run('Apple M4 Pro\n');
+  assert.deepEqual([m4.hw.unified, m4.hw.ram.bandwidth, m4.hw.ram.bench.tps, m4.hw.ram.assumed, m4.facts.GPU, m4.facts.VRAM], [true, 273, 49.6, false, 'Apple GPU', 'Shared memory']);
+  const neo = await run('Apple A18 Pro');                                // MacBook Neo: a phone chip
+  assert.deepEqual([neo.hw.ram.bandwidth, neo.hw.ram.bench, neo.hw.ram.assumed], [60, null, false]);
+  const next = await run('Apple M9 Max');                                // newer than the table: newest known Max
+  assert.deepEqual([next.hw.ram.bandwidth, next.hw.ram.bench, next.hw.ram.assumed], [614, null, true]);
+  const rosetta = await run('VirtualApple @ 2.50GHz processor', { SPHardwareDataType: [{ chip_type: 'Apple M2 Max' }] }, 'x64');
+  assert.deepEqual([rosetta.hw.cpu.name, rosetta.hw.unified, rosetta.hw.ram.bandwidth], ['Apple M2 Max', true, 400]);
+  assert.equal((await run('')).hw.ram.bandwidth, 100);                   // nothing readable
+
+  const stick = { dimm_size: '8 GB', dimm_speed: '2667 MHz', dimm_type: 'DDR4' };
+  const intel = await run('Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz', {
+    SPMemoryDataType: [{ _name: 'Memory Slots', _items: [stick, stick, { dimm_size: 'empty', dimm_speed: 'empty', dimm_type: 'empty' }] }],
+    SPDisplaysDataType: [{ sppci_model: 'Intel UHD Graphics 630' }, { sppci_model: 'AMD Radeon Pro 5300M' }] }, 'x64');
+  assert.deepEqual([intel.hw.unified, intel.hw.ram.bandwidth, intel.facts.RAM], [false, 42.672, '16 GB DDR4-2667']);
+  assert.deepEqual([intel.facts.GPU, intel.facts.VRAM], ['Intel UHD Graphics 630 + AMD Radeon Pro 5300M', 'Not used on Intel Macs']);
+  assert.equal(rate(intel.hw, analyse(intel.hw, snapshot.models, 8192)).find(m => m.best.fits).best.where, 'CPU');
+  assert.equal(rate(m4.hw, analyse(m4.hw, snapshot.models, 8192)).find(m => m.best.fits).best.where, 'GPU');
+});
+
+test('how heavy a model is on the PC', () => {
+  const b = (need, where = 'CPU', gpuShare = 0) => ({ fits: true, need, where, gpuShare, ctx: 8192 });
+  assert.equal(loadOf(pc(32), { fits: false }), null);
+  assert.deepEqual([4, 12, 24].map(n => loadOf(pc(32), b(n)).level), ['Light', 'Medium', 'Heavy']);
+  assert.equal(loadOf(pc(32), b(12.4)).text, 'Medium, 12.4 GB of 32 GB RAM');
+  assert.match(loadOf(pc(32), b(12.4)).notes[0], /^With 8K of context it leaves about 20 GB of RAM/);
+  const card = loadOf(pc(16, 'RTX 4090'), b(20, 'GPU', 1));               // bigger than RAM, but none of it is in RAM
+  assert.equal(card.text, 'Light, 20.0 GB of 24 GB video memory');
+  assert.match(card.notes[1], /graphics card is busy/);
+  const both = loadOf(pc(32, 'RTX 4090'), b(40, 'GPU+CPU', 0.5));
+  assert.equal(both.text, 'Heavy, 20.0 GB RAM + 20.0 GB video memory');
+  assert.match(both.notes[1], /processor and graphics card are busy/);
+  assert.match(loadOf({ ...pc(32), unified: true }, b(20, 'GPU', 1)).text, /^Heavy, 20\.0 GB of 32 GB RAM$/);
 });

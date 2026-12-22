@@ -183,6 +183,11 @@ function showCard(hw, m) {
   say();
   why(hw, m).forEach(t => tell(`  ${t}`));
   say();
+  if (about.running.length) {
+    say(`  ${r.dim('While it runs:')}`);
+    about.running.forEach(t => tell(`  ${t}`));
+    say();
+  }
   about.more.forEach(x => tell(`  ${row(x)}`, 16));
   if (pageUrl(m)) say(`  ${r.dim(r.padEnd('Page', 13))} ${pageUrl(m)}`);
 }

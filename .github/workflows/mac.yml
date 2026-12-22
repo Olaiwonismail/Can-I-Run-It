@@ -1,0 +1,43 @@
+# Installs and runs the tool on real Macs, the way a user would.
+name: Mac
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Apple chip, os: macos-latest, node: 24 }
+          - { name: Intel, os: macos-15-intel, node: 22 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - name: Tests
+        run: npm test
+      - name: Install the package
+        if: ${{ !cancelled() }}
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/user" && cd "$RUNNER_TEMP/user"
+          echo '{"private":true}' > package.json
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/can-i-run-it-ai-*.tgz
+      - name: What this Mac reports
+        if: ${{ !cancelled() }}
+        run: |
+          sysctl machdep.cpu.brand_string hw.physicalcpu hw.memsize
+          system_profiler SPMemoryDataType SPDisplaysDataType
+      - name: Run it
+        if: ${{ !cancelled() }}
+        run: python3 .github/check-mac.py "$RUNNER_TEMP/user/node_modules/.bin/can-i-run-it"

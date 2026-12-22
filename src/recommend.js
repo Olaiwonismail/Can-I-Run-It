@@ -1,7 +1,7 @@
 // Turns the raw numbers into advice: how well a model fits, what it is for,
 // which ones to show first, and why.
 import { budgets, diskNeed, diskOk, evalQuant, maxContext, VERDICTS } from './estimate.js';
-import { count, ctxText, gb, params, quality, speed } from './render.js';
+import { count, ctxText, gb, mem, params, quality, speed } from './render.js';
 
 export const FITS = ['Excellent', 'Good', 'Limited', 'Too big'];
 /** What the hardware can do: memory, speed and quality together. What happens to be
@@ -90,16 +90,37 @@ function estimateNote(hw, b) {
   return `Estimate from ${b.where === 'CPU' ? 'RAM' : 'memory'} speed, +/-30%`;
 }
 
+/** How heavy a model is on the PC while it is loaded: { level, text, notes }. The level
+ *  goes by how much RAM it takes, because that is what other apps run out of. */
+export function loadOf(hw, b) {
+  if (!b.fits) return null;
+  const card = !hw.unified && b.where !== 'CPU', all = card && b.where === 'GPU';
+  const ram = all ? 0 : b.need * (card ? 1 - b.gpuShare : 1), part = ram / hw.ram.total;
+  const vram = hw.gpus.reduce((a, g) => a + g.vram, 0);
+  const level = part < 0.25 ? 'Light' : part < 0.5 ? 'Medium' : 'Heavy';
+  const text = `${level}, ${all ? `${gb(b.need)} of ${mem(vram)} video memory` : card ? `${gb(ram)} RAM + ${gb(b.need - ram)} video memory` : `${gb(b.need)} of ${mem(hw.ram.total)} RAM`}`;
+  return { level, text, notes: [
+    all ? 'It stays in video memory, so your RAM is left for other apps.' : `With ${ctxText(b.ctx)} of context it leaves about ${mem(hw.ram.total - ram)} of RAM for the system and your other apps.`,
+    all ? 'Your graphics card is busy while it answers, so games and video editing will slow down.'
+      : hw.unified ? 'The GPU is busy while it answers. A laptop will get warm and use more battery.'
+        : `Your processor${card ? ' and graphics card are' : ' is'} busy while it answers, so other apps may feel slower. A laptop will get hot and use more battery.`,
+    'Between answers it does no work, but it keeps the memory until it is unloaded (after 5 minutes in Ollama).',
+  ] };
+}
+const LOAD_TONE = { Light: 'Excellent', Medium: 'Good', Heavy: 'Limited' };
+
 /** Everything the details show, as [label, short label, value, tone]. Both the
  *  interactive view and the printed report use this. */
 export function describe(hw, m) {
-  const b = m.best, now = nowOf(hw, b);
+  const b = m.best, now = nowOf(hw, b), load = loadOf(hw, b);
   return {
+    running: load?.notes || [],
     main: [
       ['Hardware fit', 'Fit', m.fit, m.fit],
+      load && ['Load on PC', 'Load', load.text, LOAD_TONE[load.level]],
       now.memory && ['Memory now', 'Now', now.memory, now.tight ? 'Limited' : null],
       now.disk && ['Disk now', 'Disk', now.disk, 'Limited'],
-      ['Est. memory', 'Memory', b.fits ? `${gb(b.need)} at ${ctxText(b.ctx)} context` : gb(b.need)],
+      !b.fits && ['Est. memory', 'Memory', gb(b.need)],
       b.fits && [b.measured ? 'Speed' : 'Est. speed', 'Speed', `${speed(b.tps)} tokens/sec`],
       b.fits && ['Speed source', 'Source', b.measured ? `Measured on this PC, ${b.measured.at}` : b.adjusted ? `Adjusted to a test on this PC (${b.adjusted.name}, ${b.adjusted.at})` : b.bench ? `Benchmarks of ${b.bench}, scaled to this model` : estimateNote(hw, b)],
       b.fits && ['Quantization', 'Version', `${b.name}, ${quality(b.bits)} quality`],
@@ -123,7 +144,7 @@ export function why(hw, m) {
   if (!b.fits) return [`It needs ${gb(b.need)} even in its smallest usable version, and your PC can give it ${gb(lim.vram + lim.ram)}.`];
   if (b.where === 'GPU' && !hw.unified) out.push('It fits entirely on your graphics card, the fastest place to run it.');
   else if (b.where === 'GPU+CPU') out.push(`It is too big for your graphics card alone, so ${Math.round((1 - b.gpuShare) * 100)}% runs from slower RAM.`);
-  else out.push(`It needs ${gb(b.need)} of the ${gb(lim.ram)} your PC can give it.`);
+  else out.push(`It fits in the ${mem(lim.ram)} of RAM your PC can spare for a model.`);
   out.push(`At ${speed(b.tps)} tokens/s it is ${VERDICTS.find(v => v.id === b.verdict).note}.`);
   if (m.active < m.params * 0.7) out.push(`All ${params(m.params)} parameters have to be in memory, but only ${params(m.active)} are active for each token. That makes it faster, not smaller.`);
   if (b.bits < 4) out.push('It had to be squeezed hard to fit, so expect weaker answers.');

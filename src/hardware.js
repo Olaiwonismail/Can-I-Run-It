@@ -97,12 +97,12 @@ $reg=Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e9
   }
 }
 
-export async function mac(hw, sh = run) {
+export async function mac(hw, sh = run, arch = os.arch()) {
   const report = async type => { try { return JSON.parse(await sh('/usr/sbin/system_profiler', [type, '-json']))[type] || []; } catch { return []; } };
   const [brand, cores] = await Promise.all([sh('/usr/sbin/sysctl', ['-n', 'machdep.cpu.brand_string']), sh('/usr/sbin/sysctl', ['-n', 'hw.physicalcpu'])]);
   if (brand.trim()) hw.cpu.name = cleanName(brand);
   hw.cpu.cores = parseInt(cores, 10) || null;
-  if (os.arch() === 'arm64' || /apple/i.test(hw.cpu.name)) {
+  if (arch === 'arm64' || /apple/i.test(hw.cpu.name)) {
     let chip = lookupApple(hw.cpu.name);
     if (!chip) {                                                        // an Intel build of Node sees "VirtualApple"
       const real = (await report('SPHardwareDataType'))[0]?.chip_type;
