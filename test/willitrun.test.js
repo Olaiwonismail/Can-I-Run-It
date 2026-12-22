@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { lookupGpu, lookupApple, isIntegrated } from '../src/gpus.js';
-import { ramBandwidth, makeGpu, override, GIB } from '../src/hardware.js';
+import { ramBandwidth, makeGpu, override, osName, GIB } from '../src/hardware.js';
 import { parseQuants, parseConfig, sizeFromName, familyKey } from '../src/catalog.js';
-import { evalQuant, bestQuant, analyse, picks, diskOk } from '../src/estimate.js';
+import { evalQuant, bestQuant, analyse, diskOk } from '../src/estimate.js';
+import { applyFilters, fitOf, FITS, rate, recommend, usesOf, why } from '../src/recommend.js';
 import { logoFor, clean } from '../src/render.js';
 
 const snapshot = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
@@ -105,11 +106,51 @@ test('more memory never hurts, on every model in the snapshot', () => {
   }
 });
 
-test('picks are distinct, runnable and fit on the disk', () => {
-  const hw = pc(32, null, { diskFree: 12 });
-  const p = picks(hw, analyse(hw, snapshot.models, 8192));
-  assert.equal(new Set(p.map(x => x.model.id)).size, p.length);
-  assert.ok(p.length && p.every(x => x.model.best.fits && diskOk(hw, x.model.best)));
+test('recommendations are distinct, runnable, best first, and never empty when something fits', () => {
+  for (const [ram, gpu] of [[8], [16, 'RTX 4060'], [32], [64, 'RTX 4090']]) {
+    const hw = pc(ram, gpu, { diskFree: 60 }), list = recommend(rate(hw, analyse(hw, snapshot.models, 8192)));
+    assert.equal(new Set(list.map(m => m.id)).size, list.length);
+    assert.ok(list.length >= 5 && list.length <= 10, `${ram} GB: ${list.length}`);
+    assert.ok(list.every(m => m.best.fits && why(hw, m).length));
+    const order = list.map(m => FITS.indexOf(m.fit));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  }
+});
+
+test('fit combines memory, speed, quality and disk', () => {
+  const hw = pc(32), good = { fits: true, tps: 20, bits: 4, size: 5 };
+  assert.equal(fitOf(hw, good), 'Excellent');
+  assert.equal(fitOf(hw, { ...good, tps: 8 }), 'Good');
+  assert.equal(fitOf(hw, { ...good, tight: true }), 'Excellent');
+  assert.equal(fitOf(hw, { ...good, tps: 3 }), 'Limited');
+  assert.equal(fitOf(hw, { ...good, bits: 2 }), 'Limited');
+  assert.equal(fitOf({ ...hw, diskFree: 4 }, good), 'Limited');
+  assert.equal(fitOf(hw, { ...good, fits: false }), 'Too big');
+});
+
+test('uses come from the name first, then tags', () => {
+  assert.deepEqual(usesOf('Qwen3-Coder-30B-A3B-Instruct'), ['Coding']);
+  assert.deepEqual(usesOf('Kimi-K2.7-Code', [], true), ['Coding', 'Images']);
+  assert.deepEqual(usesOf('medgemma-2-E4B-it', [], true), ['Medical', 'Images']);
+  assert.deepEqual(usesOf('Beam-1.0-501B-A23B', ['reasoning', 'code']), ['General', 'Coding', 'Reasoning']);
+  assert.deepEqual(usesOf('gemma-4-12B-it'), ['General']);
+});
+
+test('filters', () => {
+  const hw = pc(32), all = rate(hw, analyse(hw, snapshot.models, 8192));
+  assert.ok(applyFilters(all, { task: 'Coding' }).every(m => m.uses.includes('Coding')));
+  assert.ok(applyFilters(all, { fit: 'Good' }).every(m => ['Excellent', 'Good'].includes(m.fit)));
+  const sizes = ['Small', 'Medium', 'Large'].map(size => applyFilters(all, { size }).length);
+  assert.equal(sizes.reduce((a, b) => a + b), all.length);
+  assert.ok(applyFilters(all, { license: 'Open' }).every(m => m.license !== 'other'));
+  assert.equal(applyFilters(all, { task: 'Any' }).length, all.length);
+  assert.ok(recommend(all, { task: 'Medical' }).length);
+});
+
+test('system names people recognise', () => {
+  assert.equal(osName('win32', '10.0.26200', 'Windows 11 Pro'), 'Windows 11 Pro');
+  assert.equal(osName('darwin', '24.1.0', 'x'), 'macOS 15');
+  assert.equal(osName('darwin', '25.0.0', 'x'), 'macOS 26');
 });
 
 test('what-if flags', () => {
@@ -123,11 +164,11 @@ const cli = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
 const env = { ...process.env, XDG_CACHE_HOME: fileURLToPath(new URL('./no-such-cache', import.meta.url)) };
 test('CLI works offline and prints pure ASCII', () => {
   const out = execFileSync(process.execPath, [cli, '--offline', '--no-color', '--ram', '32'], { encoding: 'utf8', env });
-  assert.match(out, /BEST PICKS/);
+  assert.match(out, /YOUR PC|WHAT-IF PC[^]*MODELS THAT FIT YOUR PC[^]*BEST MATCH/);
   assert.ok(/^[\x0a\x20-\x7e]*$/.test(out), 'non-ASCII output');
 });
 test('CLI rejects bad input with a readable message', () => {
-  for (const a of [['--ram', 'lots'], ['--bogus'], ['zzzznotamodel']]) {
+  for (const a of [['--ram', 'lots'], ['--bogus'], ['--task', 'cooking'], ['zzzznotamodel']]) {
     const r = spawnSync(process.execPath, [cli, '--offline', ...a], { encoding: 'utf8', env });
     assert.equal(r.status, 1); assert.match(r.stderr, /Error:/); assert.doesNotMatch(r.stderr, /\n\s+at /);
   }

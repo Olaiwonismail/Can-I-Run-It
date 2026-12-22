@@ -14,7 +14,7 @@ const cleanName = s => String(s || '').replace(/\((R|TM)\)/gi, '').replace(/\s+/
 
 export async function detect() {
   const hw = {
-    os: `${{ win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[process.platform] || process.platform} ${os.release()} ${os.arch()}`,
+    os: osName(),
     platform: process.platform,
     cpu: { name: cleanName(os.cpus()[0]?.model) || 'Unknown CPU', threads: os.cpus().length, cores: null },
     ram: { total: os.totalmem() / GB, free: os.freemem() / GB, bandwidth: null, type: null, assumed: false },
@@ -152,4 +152,11 @@ export function override(hw, { ram, vram, gpu }) {
   }
   if (out.gpus.length) out.unified = false;
   return out;
+}
+
+/** "Windows 11 Pro", "macOS 26", "Ubuntu 24.04 LTS" rather than kernel versions. */
+export function osName(platform = process.platform, release = os.release(), version = os.version()) {
+  if (platform === 'win32') return /^Windows/.test(version) ? version : 'Windows';
+  if (platform === 'darwin') { const n = parseInt(release, 10); return n >= 20 ? `macOS ${n >= 25 ? n + 1 : n - 9}` : 'macOS'; }
+  try { return fs.readFileSync('/etc/os-release', 'utf8').match(/^PRETTY_NAME="?([^"\n]+)/m)?.[1] || 'Linux'; } catch { return platform === 'linux' ? 'Linux' : platform; }
 }

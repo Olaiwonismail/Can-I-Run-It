@@ -19,7 +19,7 @@
   },
   "scripts": {
     "start": "node bin/cli.js",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.js\"",
     "snapshot": "node src/build-snapshot.js",
     "prepublishOnly": "npm test",
     "build": "node build.js",

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 const LOGOS = JSON.parse(fs.readFileSync(new URL('./logos.json', import.meta.url), 'utf8'));
 const FINE = JSON.parse(fs.readFileSync(new URL('./logos-fine.json', import.meta.url), 'utf8'));
+const SMALL = JSON.parse(fs.readFileSync(new URL('./logos-small.json', import.meta.url), 'utf8'));
 
 const LABS = {
   Qwen: ['qwen', 'Alibaba Qwen'], 'meta-models': ['meta', 'Meta'], 'meta-llama': ['meta', 'Meta'], google: ['google', 'Google'],
@@ -20,8 +21,8 @@ export function supportsFine(env = process.env, platform = process.platform) {
   if (platform === 'win32') return !!(env.WT_SESSION || env.TERM_PROGRAM || env.TERM || env.ConEmuANSI);
   return env.TERM !== 'linux' && env.TERM !== 'dumb' && !/^(C|POSIX)$/.test(env.LC_ALL || env.LANG || '');
 }
-export function logoFor(lab) {
-  const set = fine ? FINE : LOGOS, letter = 'letter:' + (lab.match(/[a-z]/i)?.[0] || 'A').toUpperCase();
+export function logoFor(lab, small = false) {
+  const set = !fine ? LOGOS : small ? SMALL : FINE, letter = 'letter:' + (lab.match(/[a-z]/i)?.[0] || 'A').toUpperCase();
   return (fine && lab === 'ornith-ai' && set.ornith) || set[LABS[lab]?.[0]] || set[letter];
 }
 
@@ -100,8 +101,16 @@ export function bar(used, total, width = 24) {
 }
 
 // ---- blocks ---------------------------------------------------------------
-export function logoLines(lab) {
-  const l = logoFor(lab);
+/** Space for a logo on the right of `width` columns. It is the same for every lab, so
+ *  the layout never jumps between models. Null when the window is too narrow. */
+export function logoColumn(width) {
+  const text = lw => width - lw - 3, big = fine ? 28 : 31;      // widest logo in each set
+  if (text(big) >= 34) return { small: false, logo: big, text: text(big) };
+  if (fine && text(16) >= 24) return { small: true, logo: 16, text: text(16) };
+  return null;
+}
+export function logoLines(lab, small) {
+  const l = logoFor(lab, small);
   if (!l.cells) return l.art.map(r => hex(l.color, r));
   return l.art.map((row, y) => {
     let out = '', i = 0;
@@ -115,16 +124,13 @@ export function logoLines(lab) {
   });
 }
 
-/** Logo on the left, text on the right, both centred vertically. */
-export function beside(left, right, gap = 3) {
-  if (termWidth() < 80) {
-    // Commands stay on one line so they can be copied.
-    const isCommand = l => /^(ollama run|llama-server) /.test(plain(l));
-    return [...left, '', ...right.flatMap(l => (isCommand(l) ? [l] : wrapColored(l, termWidth() - 2).split('\n')))].map(l => '  ' + l);
-  }      // no room side by side
-  const w = Math.max(28, ...left.map(l => plain(l).length)), h = Math.max(left.length, right.length);
-  const lo = Math.floor((h - left.length) / 2), ro = Math.floor((h - right.length) / 2);
-  return Array.from({ length: h }, (_, i) => ('  ' + padEnd(left[i - lo] ?? '', w + gap) + (right[i - ro] ?? '')).trimEnd());
+/** Text on the left, logo on the right. Too narrow: just the text, with the logo after it. */
+export function beside(text, lab) {
+  const c = logoColumn(termWidth() - 2), w = c ? c.text : termWidth() - 2;
+  const left = text.flatMap(l => wrapColored(l, w, 14).split('\n')), logo = logoLines(lab, c?.small);
+  if (!c) return [...left, '', ...logo].map(l => '  ' + l);
+  const wide = Math.min(w, Math.max(...left.map(l => plain(l).length)) + 6);
+  return Array.from({ length: Math.max(left.length, logo.length) }, (_, i) => ('  ' + padEnd(left[i] ?? '', wide + 3) + (logo[i] ?? '')).trimEnd());
 }
 
 export function table(cols, rows) {
@@ -132,12 +138,13 @@ export function table(cols, rows) {
   const natural = c => Math.min(c.max || 99, Math.max(c.head.length, ...rows.map(r => plain(c.get(r)).length)));
   // Drop the least important columns until the first one keeps a readable width.
   let use = cols;
-  const rest = () => use.slice(1).reduce((n, c) => n + natural(c) + 2, 2);
-  while (width - rest() < Math.min(natural(cols[0]), 22) && use.some(c => c.drop)) {
+  const main = cols.find(c => !c.fixed);
+  const rest = () => use.filter(c => c !== main).reduce((n, c) => n + natural(c) + 2, 2);
+  while (width - rest() < Math.min(natural(main), 22) && use.some(c => c.drop)) {
     const worst = Math.max(...use.map(c => c.drop || 0));
     use = use.filter(c => c.drop !== worst);
   }
-  const w = use.map((c, i) => (i ? natural(c) : Math.max(8, Math.min(natural(c), width - rest()))));
+  const w = use.map(c => (c !== main ? natural(c) : Math.max(8, Math.min(natural(c), width - rest()))));
   const line = (cells, f = x => x) => '  ' + cells.map((s, i) => f((use[i].right ? padStart : padEnd)(s, w[i]))).join('  ').trimEnd();
   return [line(use.map(c => c.head), dim), dim('  ' + w.map(n => '-'.repeat(n)).join('  ')),
     ...rows.map(r => line(use.map((c, i) => { const s = c.get(r); return plain(s) === s ? cut(s, w[i]) : s; })))];

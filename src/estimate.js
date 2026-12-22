@@ -106,19 +106,3 @@ export function analyse(hw, models, ctx) {
 
 /** Leave a little breathing room on the drive. */
 export const diskOk = (hw, q) => hw.simulated || hw.diskFree == null || q.size + 2 <= hw.diskFree;
-
-export function picks(hw, results) {
-  const ok = results.filter(r => r.best.fits && diskOk(hw, r.best));
-  const quality = ok.filter(r => r.best.bits >= 4);
-  const out = [];
-  const add = (label, list) => {
-    const r = list.find(x => !out.some(o => o.model.id === x.id));
-    if (r) out.push({ label, model: r });
-  };
-  const usable = quality.filter(r => r.best.tps >= 8);
-  const pool = usable.length ? usable : quality.length ? quality : ok;
-  add('BIGGEST AT A USABLE SPEED', [...pool].sort((a, b) => b.params - a.params || b.created.localeCompare(a.created)));
-  add('MOST DOWNLOADED THAT RUNS WELL', [...pool].sort((a, b) => b.downloads - a.downloads));
-  add('NEWEST THAT RUNS WELL', [...pool].sort((a, b) => b.created.localeCompare(a.created)));
-  return out;
-}

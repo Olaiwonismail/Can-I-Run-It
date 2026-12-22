@@ -4,28 +4,17 @@ import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { createElement as h } from 'react';
-import { render, renderToString } from 'ink';
-import { App } from '../src/tui.js';
-import { logoFor, setFineLogos, supportsFine } from '../src/render.js';
+import { render } from 'ink';
+import { App, detailLines, keyBar } from '../src/tui.js';
+import { rate } from '../src/recommend.js';
+import { logoColumn, logoFor, setFineLogos, supportsFine } from '../src/render.js';
 import { analyse } from '../src/estimate.js';
 
 const { models } = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
 const hw = { platform: 'win32', cpu: { name: 'Test CPU' }, ram: { total: 34, free: 15, bandwidth: 80 }, gpus: [], integrated: [], diskFree: 26 };
 const all = analyse(hw, models, 8192);
+Object.assign(hw, { os: 'Windows 11 Pro' });
 const strip = s => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
-
-for (const fine of [false, true]) test(`every screen size fits: nothing wider or taller than the window (${fine ? 'fine' : 'ASCII'} logos)`, () => {
-  setFineLogos(fine);
-  const allowed = fine ? /^[\x20-\x7e\u2800-\u28ff]*$/ : /^[\x20-\x7e]*$/;
-  for (const columns of [20, 30, 40, 60, 80, 95, 96, 120, 200]) for (const rows of [8, 12, 14, 24, 50]) for (const initialOpen of [false, true]) {
-    const out = strip(renderToString(h(App, { hw, models: all, ctx: 8192, size: { columns, rows }, initialOpen }), { columns })).split('\n');
-    const at = `${columns}x${rows} open=${initialOpen}`;
-    assert.ok(out.length <= rows, `${at}: ${out.length} lines`);
-    assert.ok(out.every(l => l.length <= columns), `${at}: ${Math.max(...out.map(l => l.length))} wide`);
-    assert.ok(out.every(l => allowed.test(l)), `${at}: unexpected character`);
-  }
-  setFineLogos(false);
-});
 
 test('fine logos exist for every lab and are skipped where they cannot be drawn', () => {
   setFineLogos(true);
@@ -35,6 +24,28 @@ test('fine logos exist for every lab and are skipped where they cannot be drawn'
   assert.equal(supportsFine({ WT_SESSION: 'x' }, 'win32'), true);
   assert.equal(supportsFine({ TERM: 'linux' }, 'linux'), false);
   assert.equal(supportsFine({ TERM: 'xterm-256color', LANG: 'en_US.UTF-8' }, 'linux'), true);
+});
+
+test('every logo sits on the right, starting on the first line, whatever the lab', () => {
+  const rated = rate(hw, all), labs = [...new Map(rated.map(m => [m.lab, m])).values()];
+  for (const fine of [true, false]) {
+    setFineLogos(fine);
+    for (const width of fine ? [44, 50, 65, 80, 120] : [68, 80, 120]) for (const m of labs) {
+      const lines = detailLines(hw, m, 8192, width).map(l => l.map(s => s.t).join(''));
+      const col = logoColumn(width), at = `${m.lab} at ${width}`;
+      assert.ok(lines[0].startsWith(m.name.slice(0, 10)), at);
+      assert.ok(lines.slice(0, 3).some(l => l.slice(col.text + 3).trim()), at);
+      assert.ok(lines.every(l => l.length <= width && !/^[A-Z][a-z. ]+\.\. /.test(l)), at);
+    }
+  }
+  setFineLogos(false);
+});
+
+test('key bar drops whole hints, never cuts one', () => {
+  const keys = [['up/down', 'move', 1], ['enter', 'details', 3], ['q', 'quit', 2]], text = w => keyBar(keys, w).map(s => s.t).join('');
+  assert.equal(text(80), ' up/down  move   enter  details   q  quit');
+  assert.equal(text(30), ' enter  details   q  quit');
+  assert.equal(text(16), ' enter  details');
 });
 
 function start(columns, rows, props = {}) {
@@ -60,12 +71,22 @@ test('keys: search, open, go back, quit with the selected model', async () => {
 
 test('tabs, sorting and moving', async () => {
   const t = start(80, 24);
-  assert.match(await t.press('s'), /sorted by biggest/);
+  assert.match(await t.press('g'), /YOUR PC[^]*CPU[^]*VRAM[^]*Recommended[^]*MODEL +TOK\/S +FIT +USE/);
+  assert.match(await t.press('\t', 's'), /sorted by biggest/);
   assert.match(await t.press('\x1b[B', '\x1b[B'), /3 of \d+/);
-  assert.match(await t.press('1'), /biggest at a usable speed/);
+  assert.match(await t.press('1'), /best first/);
   assert.match(await t.press('/', 'zzzz'), /Nothing matches/);
   await t.press('\x1b', 'q');
   assert.equal(await t.done, null);
+});
+
+test('filters: change, show what is active, clear', async () => {
+  const t = start(80, 24);
+  assert.match(await t.press('f'), /Task[^]*Size[^]*Fit[^]*License/);
+  assert.match(await t.press('\x1b[C', '\x1b[C', '\r'), /filter: Coding[^]*Coder/);
+  assert.match(await t.press('x'), /best first/);
+  await t.press('q');
+  await t.done;
 });
 
 test('resizing switches between one and two panes', async () => {

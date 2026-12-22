@@ -11,7 +11,7 @@ const result = await build({
   plugins: [{ name: 'project', setup(b) {
     b.onResolve({ filter: /^react-devtools-core$/ }, () => ({ path: 'react-devtools-core', namespace: 'empty' }));   // debugging aid, unused
     b.onLoad({ filter: /.*/, namespace: 'empty' }, () => ({ contents: 'export default {}' }));
-    b.onResolve({ filter: /^\.\/(render|estimate)\.js$/ }, a => (a.importer.endsWith('tui.js') ? { path: `../src/${a.path.slice(2)}`, external: true } : null));
+    b.onResolve({ filter: /^\.\/(render|estimate|recommend)\.js$/ }, a => (a.importer.endsWith('tui.js') ? { path: `../src/${a.path.slice(2)}`, external: true } : null));
   } }],
 });
 const dirs = new Set(Object.keys(result.metafile.inputs).map(f => f.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1]).filter(Boolean));

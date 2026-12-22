@@ -3,7 +3,8 @@ import { parseArgs } from 'node:util';
 import fs from 'node:fs';
 import { detect, override } from '../src/hardware.js';
 import { loadCatalog } from '../src/catalog.js';
-import { analyse, budgets, diskOk, evalQuant, maxContext, picks, VERDICTS } from '../src/estimate.js';
+import { analyse, evalQuant } from '../src/estimate.js';
+import { applyFilters, contextLine, FILTERS, fitOf, profile, rate, recommend, why } from '../src/recommend.js';
 import * as r from '../src/render.js';
 
 const HELP = `
@@ -14,6 +15,12 @@ In a terminal this opens an interactive view. Piped output, or --plain, prints a
   npx willitrun-ai              check this PC against the latest open models
   npx willitrun-ai qwen         only models matching "qwen"
   npx willitrun-ai qwen3.5-9b   full details for one model
+
+Filters:
+  --task <use>     general, coding, reasoning, images, agents or medical
+  --size <size>    small (up to 9B), medium (9B to 40B) or large
+  --fit <fit>      excellent, good (or better) or limited (or better)
+  --license <type> open (free for any use) or custom (read the terms)
 
 Options:
   --all            list every model, including the ones that will not fit
@@ -45,6 +52,7 @@ async function main() {
     args = parseArgs({ allowPositionals: true, options: {
       all: { type: 'boolean' }, ctx: { type: 'string' }, json: { type: 'boolean' }, plain: { type: 'boolean' }, ascii: { type: 'boolean' }, refresh: { type: 'boolean' }, offline: { type: 'boolean' },
       'no-color': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
+      task: { type: 'string' }, size: { type: 'string' }, fit: { type: 'string' }, license: { type: 'string' },
       ram: { type: 'string' }, vram: { type: 'string' }, gpu: { type: 'string' },
     } });
   } catch (e) { fail(`${e.message.split('. ')[0]}. Run with --help to see the options.`); }
@@ -61,6 +69,14 @@ async function main() {
   };
   const ctx = num('ctx', 512) ?? 8192, what = { ram: num('ram', 1), vram: num('vram', 0), gpu: o.gpu };
 
+  const filters = {};
+  for (const f of FILTERS) {
+    if (o[f.key] == null) continue;
+    const v = f.options.find(x => x.toLowerCase() === o[f.key].toLowerCase());
+    if (!v) fail(`--${f.key} can be ${f.options.slice(1).join(', ').toLowerCase()}, got "${r.clean(o[f.key])}".`);
+    filters[f.key] = v;
+  }
+
   const status = msg => { if (process.stderr.isTTY && !o.json) process.stderr.write(`\r\x1b[2K  ${msg}`); };
   const interactive = !o.json && !o.plain && process.stdout.isTTY && process.stdin.isTTY;
   if (!o.json && !interactive) say('\n' + r.banner() + '\n');
@@ -72,7 +88,8 @@ async function main() {
   } catch (e) { status(''); fail(e.message); }
   if (process.stderr.isTTY && !o.json) process.stderr.write('\r\x1b[2K');
 
-  let results = analyse(hw, cat.models, ctx);
+  const rated = rate(hw, analyse(hw, cat.models, ctx));
+  let results = rated;
   const query = args.positionals.join(' ').toLowerCase().trim();
   let exact = null;
   if (query) {
@@ -80,123 +97,110 @@ async function main() {
     results = exact ? [exact] : results.filter(m => r.matches(m, query));
     if (!results.length) fail(`No model matches "${r.clean(query)}". Run without a name to see them all.`);
   }
+  if (!exact) results = applyFilters(results, filters);
   if (o.json) return say(JSON.stringify({ hardware: hw, catalog: { fetched: cat.fetched, source: cat.source }, context: ctx, models: results }, null, 2));
 
   if (interactive) {
     // The published package carries a bundled copy instead of the source.
     const source = new URL('../src/tui.js', import.meta.url);
     const { runTui } = await import(fs.existsSync(source) ? source : new URL('../dist/tui.js', import.meta.url));
-    const all = analyse(hw, cat.models, ctx);
-    const m = await runTui({ hw, models: all, ctx, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
+    const m = await runTui({ hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
     if (m?.best.fits) say(`\n  ${r.bold(r.clean(m.name))}\n  ${r.cyan(r.command(m, m.best))}\n`);
     return;
   }
   showHardware(hw);
-  if (results.length === 1) showDetail(hw, results[0], ctx);
-  else showList(hw, results, o.all || !!query, !query);
+  if (exact || (query && results.length === 1)) showDetail(hw, results[0], ctx);
+  else if (query || o.all) showAll(hw, results);
+  else showRecommended(hw, recommend(rated, filters), results);
   showFooter(cat);
 }
 
+const paintFit = f => ({ Excellent: r.green, Good: r.cyan, Limited: r.yellow, 'Too big': r.dim })[f](f);
+
 function showHardware(hw) {
   say(r.rule(hw.simulated ? 'WHAT-IF PC (not your real hardware)' : 'YOUR PC'));
-  const row = (k, v) => tell(`  ${r.dim(r.padEnd(k, 6))} ${v}`, 9);
-  row('CPU', `${r.clean(hw.cpu.name)} ${r.dim(`(${[hw.cpu.cores && `${hw.cpu.cores} cores`, `${hw.cpu.threads} threads`].filter(Boolean).join(', ')})`)}`);
-  const { total, free, bandwidth, type, assumed } = hw.ram;
-  row('RAM', `${r.bold(r.mem(total))}${type ? ` ${type}` : ''}${free != null && hw.platform !== 'darwin' ? `  ${r.bar(total - free, total, r.termWidth() < 80 ? 10 : 24)} ${r.mem(free)} free now` : ''}`);
-  for (const g of hw.gpus) row('GPU', `${r.clean(g.name)}  ${r.bold(r.mem(g.vram))} VRAM ${r.dim(`(${g.guessed ? 'guessed ' : ''}${g.bandwidth} GB/s)`)}`);
-  for (const n of hw.integrated) row('GPU', `${r.clean(n)} ${r.dim('(built in, shares your RAM)')}`);
-  if (hw.unified && !hw.gpus.length) row('GPU', `Apple GPU ${r.dim('(shares your RAM)')}`);
-  if (hw.diskFree != null) row('Disk', `${r.gb(hw.diskFree)} free`);
-  const b = budgets(hw);
-  row('Usable', `${[b.vram > 0 && `${r.gb(b.vram)} on the GPU`, `${r.gb(b.ram)} in RAM`].filter(Boolean).join(' + ')} ${r.dim(`| RAM speed ~${Math.round(bandwidth)} GB/s${assumed ? ' (assumed, could not read it)' : ''}`)}`);
+  const row = (k, v) => tell(`  ${r.dim(r.padEnd(k, 9))} ${v}`, 12);
+  profile(hw, r).forEach(([k, v]) => row(k, v));
+  if (hw.diskFree != null && !hw.simulated) row('Free now', `${hw.platform !== 'darwin' && hw.ram.free != null ? `${r.mem(hw.ram.free)} RAM, ` : ''}${r.gb(hw.diskFree)} disk`);
+  const guessed = [hw.ram.assumed && 'RAM speed could not be read, so 45 GB/s is assumed', hw.gpus.some(g => g.guessed) && 'this graphics card is not in the table, so its speed is guessed'].filter(Boolean);
+  guessed.forEach(g => tell(r.yellow(`  ! ${g}`), 4));
   say();
 }
 
-const label = b => (b.fits ? r.paint[b.verdict](b.verdict) : r.paint.NO('NO'));
-const needs = (b, noDisk) => r.padEnd(r.gb(b.need).padStart(7) + (b.fits ? (b.tight ? '*' : '') + (b.ssd ? '+' : '') + (noDisk ? '!' : '') : ''), 10);
+const needs = b => r.gb(b.need);
 const COLUMNS = [
   { head: 'MODEL', get: m => r.clean(m.name), max: 40 },
-  { head: 'BY', get: m => r.clean(r.labName(m.lab)), max: 17, drop: 6 },
-  { head: 'SIZE', get: m => r.params(m.params), right: true, drop: 1 },
-  { head: 'QUANT', get: m => m.best.name.replace('UD-', ''), drop: 3 },
-  { head: 'NEEDS', get: m => needs(m.best, m.noDisk), drop: 2 },
-  { head: 'TOK/S', get: m => (m.best.fits ? r.speed(m.best.tps) : '-'), right: true },
-  { head: 'RUNS ON', get: m => (m.best.fits ? m.best.where : '-'), drop: 4 },
-  { head: 'RELEASED', get: m => m.created, drop: 5 },
-  { head: 'VERDICT', get: m => label(m.best) },
+  { head: 'FIT', get: m => paintFit(m.fit) },
+  { head: 'USE', get: m => m.uses[0], drop: 4 },
+  { head: 'TOK/S', get: m => (m.best.fits ? r.speed(m.best.tps) : '-'), right: true, drop: 5 },
+  { head: 'NEEDS', get: m => needs(m.best), right: true, drop: 6 },
+  { head: 'SIZE', get: m => r.params(m.params), right: true, drop: 7 },
+  { head: 'BY', get: m => r.clean(r.labName(m.lab)), max: 17, drop: 8 },
+  { head: 'RELEASED', get: m => m.created, drop: 9 },
 ];
 
-function showList(hw, results, all, withPicks) {
-  results = results.map(m => ({ ...m, noDisk: !diskOk(hw, m.best) }));
-  const yes = results.filter(m => m.best.fits), no = results.filter(m => !m.best.fits);
-  say(r.rule(`${yes.length} OF ${results.length} MODELS RUN ON THIS PC (newest first)`));
-  const shown = all ? [...yes, ...no] : yes.slice(0, 20);
-  if (shown.length) r.table(COLUMNS, shown).forEach(l => say(l));
-  else tell(r.yellow('  None of the current models fit in this much memory.'));
-  if (shown.some(m => m.best.tight)) tell(r.dim('  * fits, but needs more RAM than is free right now: close some apps first'));
-  if (shown.some(m => m.best.ssd)) tell(r.dim('  + also keeps a lookup table on your SSD'));
-  if (shown.some(m => m.best.fits && m.noDisk)) tell(r.dim(`  ! the download needs more disk space than the ${r.gb(hw.diskFree)} you have free`));
-  if (shown.some(m => m.best.fits && m.best.bits < 4)) tell(r.dim('  Q2 and Q3 versions are squeezed hard to fit, so expect lower quality answers'));
+function showRecommended(hw, best, pool) {
+  say(r.rule('MODELS THAT FIT YOUR PC'));
+  if (!best.length) { tell(r.yellow(pool.length ? '  None of these models fit in this much memory.' : '  No model matches those filters.')); return say(); }
+  r.table([{ head: '#', get: m => String(best.indexOf(m) + 1).padStart(2), max: 2, fixed: true }, ...COLUMNS], best).forEach(l => say(l));
   say();
-  if (!all) {
-    const hidden = yes.length - shown.length;
-    if (hidden) tell(r.dim(`  ${hidden} more run. Use --all to see them.`));
-    if (no.length) tell(r.dim(`  ${no.length} are too big, including ${no.slice(0, 3).map(m => `${r.clean(m.name)} (${r.gb(m.best.need)})`).join(', ')}.`));
-    say();
-  }
-  if (!withPicks) return;
-  const best = picks(hw, results);
-  if (!best.length) return;
-  say(r.rule('BEST PICKS FOR THIS PC'));
-  for (const p of best) {
-    say();
-    r.beside(r.logoLines(p.model.lab), card(p.model, p.label)).forEach(l => say(l));
-  }
+  const top = best[0];
+  say(r.rule('BEST MATCH'));
+  say();
+  showCard(hw, top);
+  say();
+  const more = pool.filter(m => m.best.fits).length - best.length;
+  if (more > 0) tell(r.dim(`  ${more} more run on this PC. Use --all to see every model.`));
+}
+
+function showAll(hw, results) {
+  const sorted = [...results].sort((a, b) => b.best.fits - a.best.fits || b.created.localeCompare(a.created));
+  say(r.rule(`${sorted.filter(m => m.best.fits).length} OF ${sorted.length} MODELS RUN ON THIS PC (newest first)`));
+  if (sorted.length) r.table(COLUMNS, sorted).forEach(l => say(l));
+  else tell(r.yellow('  No model matches those filters.'));
   say();
 }
 
-function card(m, title) {
-  const b = m.best, moe = m.active < m.params;
-  return [
-    r.dim(title), r.bold(r.clean(m.name)), r.dim(`by ${r.clean(r.labName(m.lab))}, ${m.created}`), '',
-    `${r.params(m.params)} parameters${moe ? `, ${r.params(m.active)} used per token` : ''}`,
-    b.fits ? `${r.paint[b.verdict](`${r.speed(b.tps)} tokens/s`)} ${r.dim(VERDICTS.find(v => v.id === b.verdict).note)}` : r.red('Does not fit on this PC'),
-    `${r.gb(b.need)} memory, ${r.gb(b.size)} download (${b.name})`,
-    ...(b.fits ? ['', r.cyan(r.command(m, b))] : []),
-  ];
+function showCard(hw, m) {
+  const b = m.best, row = (k, v) => `${r.dim(r.padEnd(k, 13))} ${v}`;
+  r.beside([
+    r.bold(r.clean(m.name)), r.dim(`by ${r.clean(r.labName(m.lab))}, ${m.created}`), '',
+    row('Compatibility', r.bold(paintFit(m.fit))),
+    row('Est. memory', r.gb(b.need)),
+    ...(b.fits ? [row('Est. speed', `${r.speed(b.tps)} tokens/sec`), row('Quantization', `${b.name}, ${r.quality(b.bits)} quality`)] : []),
+    row('Context', contextLine(hw, m)),
+    row('Good for', m.uses.join(', ')),
+  ], m.lab).forEach(l => say(l));
+  say();
+  why(hw, m).forEach(t => tell(`  ${t}`));
+  if (b.fits) say(`\n  ${r.cyan(r.command(m, b))}`);
 }
-
 
 function showDetail(hw, m, ctx) {
   const b = m.best, moe = m.active < m.params, c = Math.min(ctx, m.context);
   say(r.rule(r.clean(m.name).toUpperCase()));
   say();
-  r.beside(r.logoLines(m.lab), card(m, b.fits ? 'YES, IT RUNS' : 'NO, IT IS TOO BIG')).forEach(l => say(l));
+  showCard(hw, m);
   say();
   const row = (k, v) => tell(`  ${r.dim(r.padEnd(k, 14))} ${v}`, r.termWidth() >= 60 ? 17 : 4);
-  row('Type', `${moe ? 'mixture of experts (only part is read per token, so it is fast for its size)' : 'dense (all of it is read for every token)'}${m.vision ? ', can read images' : ''}`);
-  row('License', r.clean(m.license));
-  row('Max context', `${r.ctxText(m.context)} tokens${b.fits ? `, about ${r.ctxText(maxContext(hw, m, b))} fits on this PC` : ''}`);
-  row('Context cost', `${r.gb(b.kv)} for ${r.ctxText(c)} tokens`);
+  row('Model size', `${r.params(m.params)}${moe ? `, ${r.params(m.active)} used per token` : ''}`);
+  row('Download', r.gb(b.size));
+  if (b.fits) row('Runs on', b.where === 'GPU+CPU' ? `GPU ${Math.round(b.gpuShare * 100)}%, the rest on the CPU` : b.where);
+  row('Model max', `${r.ctxText(m.context)} tokens of context`);
   if (b.table) row('Lookup table', `${r.gb(b.table)}${b.fits ? (b.ssd ? ', read from your SSD' : ', kept in RAM') : ''}`);
-  if (b.fits && b.where === 'GPU+CPU') row('Split', `${Math.round(b.gpuShare * 100)}% on the GPU, the rest on the CPU`);
-  if (!b.fits) row('Short by', `${r.gb(Math.max(0, b.short))} even at ${b.name}`);
-  if (hw.diskFree != null && !hw.simulated && !diskOk(hw, b)) row('Disk', r.red(`the download needs more than the ${r.gb(hw.diskFree)} you have free`));
-  row('Downloads', `${r.count(m.downloads)} in the last month`);
+  row('License', r.clean(m.license));
+  row('Popularity', `${r.count(m.downloads)} downloads in the last month`);
   row('Page', `https://huggingface.co/${m.repo}`);
-  legend(hw, b);
   say();
   say(r.rule('EVERY VERSION (lower quality at the top)'));
-  const all = m.quants.map(q => ({ ...m, best: evalQuant(hw, m, q, c) }));
   r.table([
     { head: 'QUANT', get: x => (x.best.name === b.name && b.fits ? r.bold(`${x.best.name} <- pick`) : x.best.name) },
     { head: 'DOWNLOAD', get: x => r.gb(x.best.size), right: true, drop: 1 },
-    { head: 'NEEDS', get: x => needs(x.best, !diskOk(hw, x.best)), drop: 2 },
+    { head: 'NEEDS', get: x => needs(x.best), right: true, drop: 2 },
     { head: 'TOK/S', get: x => (x.best.fits ? r.speed(x.best.tps) : '-'), right: true },
-    { head: 'RUNS ON', get: x => (x.best.fits ? x.best.where : '-'), drop: 3 },
     { head: 'QUALITY', get: x => r.quality(x.best.bits), drop: 4 },
-    { head: 'VERDICT', get: x => label(x.best) },
-  ], all).forEach(l => say(l));
+    { head: 'FIT', get: x => paintFit(fitOf(hw, x.best)) },
+  ], m.quants.map(q => ({ best: evalQuant(hw, m, q, c) }))).forEach(l => say(l));
   if (b.fits) {
     say();
     say(r.rule('RUN IT'));
@@ -206,16 +210,12 @@ function showDetail(hw, m, ctx) {
   say();
 }
 
-function legend(hw, b) {
-  if (b.fits && b.tight) tell(`  ${r.dim(r.padEnd('Memory', 14))} ${r.yellow(`needs more than the ${r.mem(hw.ram.free)} free right now, so close some apps first`)}`);
-}
-
 function showFooter(cat) {
   const age = Math.round((Date.now() - Date.parse(cat.fetched)) / 3600e3);
   const when = age < 1 ? 'just now' : age < 48 ? `${age}h ago` : `${Math.round(age / 24)} days ago`;
   if (cat.source === 'saved') tell(r.yellow(`  Offline: using a model list saved ${when}.`));
   tell(r.dim(`  Speeds are estimates (about +/-30%) for short chats. Model list: Hugging Face, ${when}.`));
-  tell(r.dim('  Details: npx willitrun-ai <model>   More options: npx willitrun-ai --help'));
+  tell(r.dim('  Details: npx willitrun-ai <model>   Filters and options: npx willitrun-ai --help'));
   say();
 }
 

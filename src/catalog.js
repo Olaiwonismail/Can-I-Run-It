@@ -1,10 +1,11 @@
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
+import { usesOf } from './recommend.js';
 
 const HF = 'https://huggingface.co';
 const TTL = 12 * 3600e3;
-const VERSION = 1;
+const VERSION = 2;
 const cacheFile = () => path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'willitrun-ai', 'models.json');
 const snapshotFile = new URL('../data/snapshot.json', import.meta.url);
 
@@ -127,7 +128,7 @@ export async function fetchCatalog(onProgress = () => {}) {
   const models = await pool(chosen, 12, async m => {
     const [tree, st, cfg0] = await Promise.all([
       get(`/api/models/${m.id}/tree/main?recursive=true`),
-      get(`/api/models/${m.base}?expand[]=safetensors&expand[]=createdAt`),
+      get(`/api/models/${m.base}?expand[]=safetensors&expand[]=createdAt&expand[]=tags`),
       get(`/${m.base}/resolve/main/config.json`).catch(() => null),
     ]);
     const short = m.base.split('/')[1];
@@ -145,6 +146,7 @@ export async function fetchCatalog(onProgress = () => {}) {
       params: +params.toFixed(3), active: +(named.active ?? conf.active ?? params).toFixed(3), arch: conf.arch, loop: conf.loop,
       context: m.gguf.context_length, created: (st?.createdAt || m.createdAt).slice(0, 10), downloads: m.downloads,
       vision: m.pipeline_tag === 'image-text-to-text' || m.pipeline_tag === 'any-to-any',
+      uses: usesOf(short, st?.tags || [], /^(image-text-to-text|any-to-any)$/.test(m.pipeline_tag || '')),
       license: (m.tags || []).find(t => t.startsWith('license:'))?.slice(8) || 'unknown', quants,
     };
   });
