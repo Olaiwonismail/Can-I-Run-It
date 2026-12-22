@@ -2,6 +2,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import { lookupGpu, lookupApple, isIntegrated, guessBandwidth } from './gpus.js';
+import { approximateRam, modulesFromUdev } from './ram.js';
 
 const GB = 1e9;
 /** RAM and VRAM are sold in binary GB; file sizes are decimal. All maths here is decimal. */
@@ -12,7 +13,7 @@ const run = (cmd, args, timeout = 15000) => new Promise(resolve => {
 const arr = x => (x == null ? [] : Array.isArray(x) ? x : [x]);
 const cleanName = s => String(s || '').replace(/\((R|TM)\)/gi, '').replace(/\s+/g, ' ').trim();
 
-export async function detect() {
+export async function detect({ refresh } = {}) {
   const hw = {
     os: osName(),
     platform: process.platform,
@@ -30,7 +31,11 @@ export async function detect() {
   // nvidia-smi is authoritative for NVIDIA cards, so it replaces the OS listing.
   const nv = await nvidia;
   if (nv.length) hw.gpus = [...nv, ...hw.gpus.filter(g => !/nvidia|geforce|quadro|tesla/i.test(g.name))];
-  if (!hw.ram.bandwidth) { hw.ram.bandwidth = 45; hw.ram.assumed = true; }
+  if (!hw.ram.bandwidth) {
+    hw.ram.bandwidth = await approximateRam(hw, { refresh });
+    if (hw.ram.bandwidth) hw.ram.timed = true;
+    else { hw.ram.bandwidth = 45; hw.ram.assumed = true; }
+  }
   return hw;
 }
 
@@ -92,28 +97,46 @@ $reg=Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e9
   }
 }
 
-async function mac(hw) {
-  const [brand, cores] = await Promise.all([run('sysctl', ['-n', 'machdep.cpu.brand_string']), run('sysctl', ['-n', 'hw.physicalcpu'])]);
+export async function mac(hw, sh = run) {
+  const report = async type => { try { return JSON.parse(await sh('/usr/sbin/system_profiler', [type, '-json']))[type] || []; } catch { return []; } };
+  const [brand, cores] = await Promise.all([sh('/usr/sbin/sysctl', ['-n', 'machdep.cpu.brand_string']), sh('/usr/sbin/sysctl', ['-n', 'hw.physicalcpu'])]);
   if (brand.trim()) hw.cpu.name = cleanName(brand);
   hw.cpu.cores = parseInt(cores, 10) || null;
   if (os.arch() === 'arm64' || /apple/i.test(hw.cpu.name)) {
-    const chip = lookupApple(hw.cpu.name);
+    let chip = lookupApple(hw.cpu.name);
+    if (!chip) {                                                        // an Intel build of Node sees "VirtualApple"
+      const real = (await report('SPHardwareDataType'))[0]?.chip_type;
+      if (real) { hw.cpu.name = cleanName(real); chip = lookupApple(real); }
+    }
     hw.unified = true;
     hw.ram.type = 'unified';
     hw.ram.bandwidth = chip?.bandwidth ?? 100;
     hw.ram.bench = chip?.bench ?? null;
-    hw.ram.assumed = !chip;
+    hw.ram.assumed = !chip || chip.guessed;
+    return;
   }
+  // Intel Macs: Ollama and friends only use the processor, so the graphics are named but not counted.
+  const [memory, screens] = await Promise.all([report('SPMemoryDataType'), report('SPDisplaysDataType')]);
+  const sticks = memory.flatMap(m => m._items || []).filter(d => parseInt(d.dimm_speed, 10) > 0);
+  if (sticks.length) {
+    const mts = parseInt(sticks[0].dimm_speed, 10);
+    hw.ram.bandwidth = ramBandwidth(mts, sticks.length, hw.cpu.name);
+    hw.ram.type = `${/DDR\d/.test(sticks[0].dimm_type) ? sticks[0].dimm_type : 'RAM'}-${mts}`;
+  }
+  hw.integrated = screens.map(g => cleanName(g.sppci_model || g._name)).filter(Boolean);
 }
 
 async function linux(hw) {
-  const [lspci, dmi, lscpu] = await Promise.all([run('lspci', []), run('dmidecode', ['-t', 'memory']), run('lscpu', [])]);
+  const [lspci, dmi, lscpu, udev] = await Promise.all([run('lspci', []), run('dmidecode', ['-t', 'memory']), run('lscpu', []), run('udevadm', ['info', '-q', 'property', '-p', '/devices/virtual/dmi/id'])]);
   const per = +(lscpu.match(/Core\(s\) per socket:\s*(\d+)/)?.[1] || 0), sock = +(lscpu.match(/Socket\(s\):\s*(\d+)/)?.[1] || 1);
   hw.cpu.cores = per * sock || null;
   const speeds = [...dmi.matchAll(/Configured (?:Memory|Clock) Speed:\s*(\d+)/g)].map(m => +m[1]); // needs root; empty otherwise
   if (speeds.length) {
     hw.ram.bandwidth = ramBandwidth(speeds[0], speeds.length, hw.cpu.name);
     hw.ram.type = `${dmi.match(/Type:\s*((?:LP)?DDR\d)/)?.[1] || 'RAM'}-${speeds[0]}`;
+  } else {
+    const m = modulesFromUdev(udev);
+    if (m) { hw.ram.bandwidth = ramBandwidth(m.mts, m.count, hw.cpu.name); hw.ram.type = `${m.type || 'RAM'}-${m.mts}`; }
   }
   const amdVram = [];
   try {

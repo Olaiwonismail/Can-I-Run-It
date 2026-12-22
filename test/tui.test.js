@@ -165,6 +165,13 @@ test('says when it is using the saved list', async () => {
   await t.done;
 });
 
+test('m without Ollama falls back to the estimates and says so', async () => {
+  const t = start(80, 24, { measure: async () => { throw new Error('Ollama is not running (see ollama.com).'); } });
+  assert.match(await t.press('m'), /Ollama is not running \(see ollama\.com\)\. Using estimates from your hardware\./);
+  await t.press('q');
+  await t.done;
+});
+
 test('links: safe ids only, and no opener over SSH or without a desktop', () => {
   assert.equal(pageUrl({ id: 'Qwen/Qwen3.5-9B' }), 'https://huggingface.co/Qwen/Qwen3.5-9B');
   assert.equal(pageUrl({ id: 'a/b&calc' }), null);

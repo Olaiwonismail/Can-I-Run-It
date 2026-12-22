@@ -29,6 +29,9 @@ export function saveMeasured(hw, r) {
   return m;
 }
 
+/** What the speeds are based on when a test could not run. */
+export const fallback = hw => (hw.measured?.CPU || hw.measured?.GPU ? 'Using your last test.' : 'Using estimates from your hardware.');
+
 /** "hf.co/unsloth/X-GGUF:Q4_K_M" -> the same id the catalog uses, or null. */
 export const exactId = name => name.match(/^(?:hf\.co|huggingface\.co)\/([^:]+:[^:]+)$/i)?.[1].toLowerCase() ?? null;
 export const shortName = name => name.replace(/^(hf\.co|huggingface\.co)\/[^/]+\//i, '').replace(/-GGUF(?=:|$)/i, '');
@@ -38,7 +41,7 @@ export const shortName = name => name.replace(/^(hf\.co|huggingface\.co)\/[^/]+\
  * Throws an Error with a readable message when it cannot.
  */
 export async function measureSpeed(hw, { prefer, models = [], signal, onStep = () => {}, request = fetch, free = os.freemem() / 1e9, fileSize = f => fs.statSync(f).size } = {}) {
-  if (hw.simulated) throw new Error('This is a what-if PC. Only the real one can be measured.');
+  if (hw.simulated) throw new Error('A what-if PC cannot be measured.');
   const plain = { ...hw, measured: null };
   const call = async (route, body, ms) => {
     const limit = AbortSignal.timeout(ms), r = await request(HOST + route, { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), signal: signal ? AbortSignal.any([signal, limit]) : limit });
@@ -47,7 +50,7 @@ export async function measureSpeed(hw, { prefer, models = [], signal, onStep = (
   };
   onStep('looking for Ollama');
   let list;
-  try { list = (await call('/api/tags', null, 4000)).models || []; } catch (e) { if (signal?.aborted) throw e; throw new Error('Measuring needs Ollama. Start it, then try again.'); }
+  try { list = (await call('/api/tags', null, 4000)).models || []; } catch (e) { if (signal?.aborted) throw e; throw new Error('Ollama is not running (see ollama.com).'); }
 
   // Cloud models run elsewhere, so they say nothing about this PC.
   const local = list.filter(m => !m.remote_host && !m.remote_model && m.size > 3e8 && m.details?.format === 'gguf');
@@ -65,9 +68,9 @@ export async function measureSpeed(hw, { prefer, models = [], signal, onStep = (
     const q = { name: m.details.quantization_level || '', bits: 4, size, files: 1 };
     found.push({ name: m.name, id, size, q, model: known || { params, active: params, context: 131072 } });
   }
-  if (!found.length) throw new Error('Ollama has no downloaded model to test with.');
+  if (!found.length) throw new Error('Ollama has no model to test with.');
   const roomy = found.filter(m => hw.platform === 'darwin' || hw.gpus.length || m.size + 1 < free);
-  if (!roomy.length) throw new Error('Not enough free memory to run the test. Close some apps first.');
+  if (!roomy.length) throw new Error('Too little free memory for the test.');
   const off = m => Math.abs(Math.log(m.size / 4));            // about 4 GB: big enough to be steady, quick to load
   const pick = roomy.find(m => prefer && m.id?.startsWith(`${prefer.toLowerCase()}:`)) || roomy.sort((a, b) => off(a) - off(b))[0];
 
@@ -76,7 +79,7 @@ export async function measureSpeed(hw, { prefer, models = [], signal, onStep = (
   const say = shortName(pick.name);
   const run = async (n, keep) => {
     const r = await call('/api/generate', { model: pick.name, prompt: 'Write a long, detailed story about a lighthouse keeper.', stream: false, ...(keep == null ? {} : { keep_alive: keep }), options: { num_predict: n, num_ctx: 2048, temperature: 0, seed: 1 } }, 240000);
-    if (!(r.eval_count > 7 && r.eval_duration > 0)) throw new Error('The test ended too early to give a result. Try again.');
+    if (!(r.eval_count > 7 && r.eval_duration > 0)) throw new Error('The test ended too early.');
     return r.eval_count / (r.eval_duration / 1e9);
   };
   try {
@@ -102,7 +105,7 @@ export async function measureSpeed(hw, { prefer, models = [], signal, onStep = (
     const where = hw.unified ? 'GPU' : !hw.gpus.length || gpu < 0.02 ? 'CPU' : gpu > 0.98 ? 'GPU' : null;
     const guess = where && evalQuant(where === 'CPU' ? { ...plain, gpus: [] } : plain, pick.model, pick.q, 2048);
     const factor = guess?.fits && guess.where === where ? tps / guess.tps : null;
-    if (factor && !sane({ factor })) throw new Error(`The result (${tps.toFixed(1)} tokens/s) looks wrong. Close other apps and try again.`);
+    if (factor && !sane({ factor })) throw new Error(`The result (${tps.toFixed(1)} tokens/s) looks wrong.`);
     return { name: say, tps, where, factor, exact: pick.id, at: new Date().toISOString().slice(0, 10) };
   } finally {
     // Leave Ollama as it was: unload the model unless it was already in use.

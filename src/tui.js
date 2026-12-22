@@ -3,7 +3,7 @@
 import { createElement as h, useState, useMemo, useEffect, useRef } from 'react';
 import { render, Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import { analyse, evalQuant } from './estimate.js';
-import { measureSpeed, saveMeasured } from './measure.js';
+import { fallback, measureSpeed, saveMeasured } from './measure.js';
 import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from './recommend.js';
 import { openUrl, pageUrl } from './open.js';
 import { clean, gb, labName, logoColumn, logoFor, matches, mem, speed, wrapText } from './render.js';
@@ -105,7 +105,7 @@ function sideTitle(key, name, on, width, note = '') {
   return line(key, clip([span(`${on ? '>' : ' '} ${name} `, on ? { color: '#000000', backgroundColor: 'cyanBright' } : dim), span(' ' + (on ? '=' : '-').repeat(rest) + (note ? ` ${note}` : ''), on ? { color: 'cyanBright' } : dim)], width));
 }
 
-export function App({ saved = '', hw: pcInfo, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl, measure = measureSpeed, keep = saveMeasured }) {
+export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl, measure = measureSpeed, keep = saveMeasured }) {
   const win = useWindowSize(), { exit } = useApp();
   const cols = Math.max(20, size?.columns ?? win.columns ?? 80), rows = Math.max(8, (size?.rows ?? win.rows ?? 24) - 1);
   const [tab, setTab] = useState(initialQuery ? 1 : 0);
@@ -118,7 +118,7 @@ export function App({ saved = '', hw: pcInfo, models: raw, ctx, initialQuery = '
   const [open, setOpen] = useState(initialOpen);
   const [scroll, setScroll] = useState(0);
   const [inDetails, setInDetails] = useState(false);          // wide view: which side the arrows control
-  const [notice, setNotice] = useState(null);
+  const [notice, setNotice] = useState(initialNotice ? { text: initialNotice, bad: true } : null);
   const [measured, setMeasured] = useState(pcInfo.measured);
   const [task, setTask] = useState(null);                     // text while a speed test runs
   const abort = useRef(null), selected = useRef(null);
@@ -154,7 +154,7 @@ export function App({ saved = '', hw: pcInfo, models: raw, ctx, initialQuery = '
       if (stop.signal.aborted) return;
       setMeasured(keep(hw, r));
       setNotice({ text: `Measured ${speed(r.tps)} tokens/s with ${clean(r.name)}${r.factor ? '. All speeds adjusted.' : ''}` });
-    } catch (e) { if (!stop.signal.aborted) setNotice({ text: clean(e.message), bad: true }); }
+    } catch (e) { if (!stop.signal.aborted) setNotice({ text: `${clean(e.message)} ${fallback(hw)}`, bad: true }); }
     finally { if (abort.current === stop) { abort.current = null; setTask(null); } }
   };
 

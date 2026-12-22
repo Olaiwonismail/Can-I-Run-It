@@ -6,7 +6,7 @@ import { ageOf, loadCatalog } from '../src/catalog.js';
 import { analyse, evalQuant } from '../src/estimate.js';
 import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from '../src/recommend.js';
 import { pageUrl } from '../src/open.js';
-import { loadMeasured, measureSpeed, saveMeasured } from '../src/measure.js';
+import { fallback, loadMeasured, measureSpeed, saveMeasured } from '../src/measure.js';
 import * as r from '../src/render.js';
 
 const HELP = `
@@ -84,19 +84,21 @@ async function main() {
   const interactive = !o.json && !o.plain && process.stdout.isTTY && process.stdin.isTTY;
   if (!o.json && !interactive) say('\n' + r.banner() + '\n');
   status('Checking your hardware and the latest models...');
-  let hw, cat, tested;
+  let hw, cat, tested, untested;
   try {
-    [hw, cat] = await Promise.all([detect(), loadCatalog({ refresh: o.refresh, offline: o.offline, onProgress: m => status(`Fetching the latest models: ${m}`) })]);
+    [hw, cat] = await Promise.all([detect({ refresh: o.refresh }), loadCatalog({ refresh: o.refresh, offline: o.offline, onProgress: m => status(`Fetching the latest models: ${m}`) })]);
     hw = override({ ...hw, measured: loadMeasured(hw) }, what);
     if (o.measure) {
-      const t = await measureSpeed(hw, { models: cat.models, onStep: s => status(`Speed test: ${s}`) });
-      hw.measured = saveMeasured(hw, t);
-      tested = t;
+      try {
+        tested = await measureSpeed(hw, { models: cat.models, onStep: s => status(`Speed test: ${s}`) });
+        hw.measured = saveMeasured(hw, tested);
+      } catch (e) { untested = `${r.clean(e.message)} ${fallback(hw)}`; }
     }
   } catch (e) { status(''); fail(e.message); }
   if (process.stderr.isTTY && !o.json) process.stderr.write('\r\x1b[2K');
 
   const rated = rate(hw, analyse(hw, cat.models, ctx)).map(m => ({ ...m, low: nowOf(hw, m.best).short }));
+  if (untested && !interactive) process.stderr.write(`  ${untested}\n\n`);
   let results = rated;
   const query = args.positionals.join(' ').toLowerCase().trim();
   let exact = null;
@@ -112,7 +114,7 @@ async function main() {
     // The published package carries a bundled copy instead of the source.
     const source = new URL('../src/tui.js', import.meta.url);
     const { runTui } = await import(fs.existsSync(source) ? source : new URL('../dist/tui.js', import.meta.url));
-    await runTui({ saved: cat.source === 'saved' ? `offline, model list from ${ageOf(cat)}` : '', hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
+    await runTui({ initialNotice: untested, saved: cat.source === 'saved' ? `offline, model list from ${ageOf(cat)}` : '', hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
     return;
   }
   if (tested) tell(r.green(`  Measured ${r.speed(tested.tps)} tokens/s with ${r.clean(tested.name)}.${tested.factor ? ' Speeds below are adjusted to it.' : ''}\n`));
@@ -130,7 +132,7 @@ function showHardware(hw) {
   const row = (k, v) => tell(`  ${r.dim(r.padEnd(k, 9))} ${v}`, 12);
   profile(hw, r).forEach(([k, v]) => row(k, v));
   if (hw.diskFree != null && !hw.simulated) row('Free now', `${hw.platform !== 'darwin' && hw.ram.free != null ? `${r.mem(hw.ram.free)} RAM, ` : ''}${r.gb(hw.diskFree)} disk`);
-  const guessed = [hw.ram.assumed && 'RAM speed could not be read, so 45 GB/s is assumed', hw.gpus.some(g => g.guessed) && 'this graphics card is not in the table, so its speed is guessed'].filter(Boolean);
+  const guessed = [hw.ram.timed && `this PC does not report its RAM speed, so it was timed: about ${hw.ram.bandwidth} GB/s`, hw.ram.assumed && (hw.unified ? `this chip is not in the table yet, so ${hw.ram.bandwidth} GB/s memory is assumed` : `RAM speed could not be read, so ${hw.ram.bandwidth} GB/s is assumed`), hw.gpus.some(g => g.guessed) && 'this graphics card is not in the table, so its speed is guessed'].filter(Boolean);
   guessed.forEach(g => tell(r.yellow(`  ! ${g}`), 4));
   say();
 }

@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { lookupGpu, lookupApple, isIntegrated } from '../src/gpus.js';
 import { ramBandwidth, makeGpu, override, osName, GIB } from '../src/hardware.js';
+import { approximateRam, modulesFromUdev, readSpeed } from '../src/ram.js';
 import { licenseOf, parseQuants, parseConfig, sizeFromName, familyKey } from '../src/catalog.js';
 import { evalQuant, bestQuant, analyse, diskOk } from '../src/estimate.js';
 import { applyFilters, describe, fitOf, FITS, licenseLine, nowOf, rate, recommend, starNote, usesOf, why } from '../src/recommend.js';
@@ -36,6 +39,34 @@ test('RAM bandwidth', () => {
   assert.equal(ramBandwidth(5200, 8, 'i5'), 83.2);
   assert.equal(ramBandwidth(3200, 1, 'i5'), 25.6);
   assert.equal(ramBandwidth(null, 2, 'i5'), null);
+});
+
+test('RAM modules are read from udev without root', () => {
+  const two = 'MEMORY_ARRAY_NUM_DEVICES=3\nMEMORY_DEVICE_0_TYPE=LPDDR5\nMEMORY_DEVICE_0_TYPE_DETAIL=Synchronous\nMEMORY_DEVICE_0_SPEED_MTS=6400\nMEMORY_DEVICE_0_CONFIGURED_SPEED_MTS=5200\nMEMORY_DEVICE_1_PRESENT=0\nMEMORY_DEVICE_2_TYPE=LPDDR5\nMEMORY_DEVICE_2_SPEED_MTS=6400\nMEMORY_DEVICE_2_CONFIGURED_SPEED_MTS=5200\n';
+  assert.deepEqual(modulesFromUdev(two), { mts: 5200, count: 2, type: 'LPDDR5' });
+  assert.deepEqual(modulesFromUdev('MEMORY_DEVICE_0_TYPE=DDR4\nMEMORY_DEVICE_0_SPEED_MTS=3200\n'), { mts: 3200, count: 1, type: 'DDR4' });
+  assert.equal(modulesFromUdev('MEMORY_DEVICE_0_TYPE=RAM\n'), null);     // virtual machines
+  assert.equal(modulesFromUdev(''), null);
+});
+
+test('RAM speed is timed when it is not reported', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ciri-ram-')), old = process.env.XDG_CACHE_HOME;
+  process.env.XDG_CACHE_HOME = dir;
+  try {
+    const hw = { cpu: { name: 'Test CPU' }, ram: { total: 34 } };
+    assert.equal(await approximateRam(hw, { read: async () => null }), null);
+    assert.equal(await approximateRam(hw, { read: async () => 60 }), 80);
+    assert.equal(await approximateRam(hw, { read: async () => 30 }), 80);                   // kept between runs
+    assert.equal(await approximateRam(hw, { read: async () => 57, refresh: true }), 80);    // a small wobble changes nothing
+    assert.equal(await approximateRam(hw, { read: async () => 30, refresh: true }), 40);
+    assert.equal(await approximateRam({ ...hw, cpu: { name: 'Other' } }, { read: async () => 15 }), 20);
+    assert.equal(await readSpeed({ free: 1e8 }), null);                                     // too little memory to try
+    const real = await readSpeed({ threads: 2 });
+    assert.ok(real > 1 && real < 1000, String(real));
+  } finally {
+    if (old == null) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = old;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('model names give size and active size', () => {
@@ -216,4 +247,11 @@ test('CLI rejects bad input with a readable message', () => {
     const r = spawnSync(process.execPath, [cli, '--offline', ...a], { encoding: 'utf8', env });
     assert.equal(r.status, 1); assert.match(r.stderr, /Error:/); assert.doesNotMatch(r.stderr, /\n\s+at /);
   }
+});
+
+test('the speed source says how the RAM speed is known', () => {
+  const src = ram => { const hw = { ...pc(32), ram: { ...pc(32).ram, ...ram } }, m = rate(hw, analyse(hw, snapshot.models, 8192)).find(x => x.best.fits); return JSON.stringify(describe(hw, m, 8192)); };
+  assert.match(src({}), /Estimate from RAM speed, \+\/-30%/);
+  assert.match(src({ timed: true }), /Estimate from timed RAM speed, \+\/-35%/);
+  assert.match(src({ assumed: true }), /RAM speed unknown/);
 });

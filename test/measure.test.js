@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { exactId, loadMeasured, measureSpeed, saveMeasured, shortName } from '../src/measure.js';
+import { exactId, fallback, loadMeasured, measureSpeed, saveMeasured, shortName } from '../src/measure.js';
 import { evalQuant } from '../src/estimate.js';
 import { makeGpu, GIB } from '../src/hardware.js';
 import { describe } from '../src/recommend.js';
@@ -76,11 +76,20 @@ test('a laptop is rated at the speed it settles at, however long that takes', as
   }
 });
 
+test('without a test, speeds stay estimated from the hardware', () => {
+  const hw = pc();
+  assert.match(fallback(hw), /estimates from your hardware/);
+  assert.match(fallback({ ...hw, measured: { CPU: { factor: 1.1 } } }), /last test/);
+  const b = evalQuant(hw, model, quant, 2048);
+  assert.ok(b.tps > 0);
+  assert.match(describe(hw, { ...model, best: b, license: 'mit', uses: ['General'], downloads: 1 }).main.find(x => x[0] === 'Speed source')[2], /^Estimate from RAM speed/);
+});
+
 test('clear messages when it cannot run, and it never downloads', async () => {
-  await assert.rejects(go(pc(), { request: async () => { throw new Error('ECONNREFUSED'); } }), /needs Ollama/);
-  await assert.rejects(go(pc(), ollama({ tags: [] })), /no downloaded model/);
-  await assert.rejects(go(pc(), ollama({ tags: [entry('big-cloud', 5e9, { remote_host: 'x' })] })), /no downloaded model/);
-  await assert.rejects(go(pc(), ollama({ info: { 'a.expert_count': 8 } })), /no downloaded model/);
+  await assert.rejects(go(pc(), { request: async () => { throw new Error('ECONNREFUSED'); } }), /Ollama is not running/);
+  await assert.rejects(go(pc(), ollama({ tags: [] })), /no model to test/);
+  await assert.rejects(go(pc(), ollama({ tags: [entry('big-cloud', 5e9, { remote_host: 'x' })] })), /no model to test/);
+  await assert.rejects(go(pc(), ollama({ info: { 'a.expert_count': 8 } })), /no model to test/);
   await assert.rejects(go(pc(), ollama(), { free: 3 }), /free memory/);
   await assert.rejects(go(pc(), ollama({ tps: 900 })), /looks wrong/);
   await assert.rejects(go({ ...pc(), simulated: true }, ollama()), /what-if/);

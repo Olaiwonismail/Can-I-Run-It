@@ -83,6 +83,13 @@ function contextRows(hw, m) {
   return rows;
 }
 
+/** How far to trust an estimate. RAM speed only matters when the CPU does some of the work. */
+function estimateNote(hw, b) {
+  if ((b.where !== 'GPU' || hw.unified) && hw.ram.assumed) return hw.unified ? 'Estimate, very rough: this chip is not in the table yet' : 'Estimate, very rough: RAM speed unknown';
+  if (b.where !== 'GPU' && hw.ram.timed) return `Estimate from timed ${b.where === 'CPU' ? 'RAM' : 'memory'} speed, +/-35%`;
+  return `Estimate from ${b.where === 'CPU' ? 'RAM' : 'memory'} speed, +/-30%`;
+}
+
 /** Everything the details show, as [label, short label, value, tone]. Both the
  *  interactive view and the printed report use this. */
 export function describe(hw, m) {
@@ -94,7 +101,7 @@ export function describe(hw, m) {
       now.disk && ['Disk now', 'Disk', now.disk, 'Limited'],
       ['Est. memory', 'Memory', b.fits ? `${gb(b.need)} at ${ctxText(b.ctx)} context` : gb(b.need)],
       b.fits && [b.measured ? 'Speed' : 'Est. speed', 'Speed', `${speed(b.tps)} tokens/sec`],
-      b.fits && ['Speed source', 'Source', b.measured ? `Measured on this PC, ${b.measured.at}` : b.adjusted ? `Adjusted to a test on this PC (${b.adjusted.name}, ${b.adjusted.at})` : b.bench ? `Benchmarks of ${b.bench}, scaled to this model` : `Estimate from ${b.where === 'CPU' ? 'RAM' : 'memory'} speed, +/-30%`],
+      b.fits && ['Speed source', 'Source', b.measured ? `Measured on this PC, ${b.measured.at}` : b.adjusted ? `Adjusted to a test on this PC (${b.adjusted.name}, ${b.adjusted.at})` : b.bench ? `Benchmarks of ${b.bench}, scaled to this model` : estimateNote(hw, b)],
       b.fits && ['Quantization', 'Version', `${b.name}, ${quality(b.bits)} quality`],
       ['License', 'License', licenseLine(m.license)],
       ['Good for', 'Good for', m.uses.join(', ')],
@@ -125,12 +132,13 @@ export function why(hw, m) {
 
 /** The five lines people know their PC by. */
 export function profile(hw, { clean, mem }) {
+  const intelMac = hw.platform === 'darwin' && !hw.unified && !hw.gpus.length;
   const shared = !hw.gpus.length && (hw.unified || hw.integrated.length);
   return [
     ['CPU', clean(hw.cpu.name).replace(/^\d+th Gen /, '')],
     ['RAM', `${mem(hw.ram.total)}${hw.ram.type ? ` ${hw.ram.type}` : ''}`],
-    ['GPU', hw.gpus.length ? hw.gpus.map(g => clean(g.name)).join(' + ') : hw.unified ? 'Apple GPU' : clean(hw.integrated[0] || 'None')],
-    ['VRAM', hw.gpus.length ? hw.gpus.map(g => mem(g.vram)).join(' + ') : shared ? 'Shared memory' : 'None'],
+    ['GPU', hw.gpus.length ? hw.gpus.map(g => clean(g.name)).join(' + ') : hw.unified ? 'Apple GPU' : clean((intelMac ? hw.integrated.join(' + ') : hw.integrated[0]) || 'None')],
+    ['VRAM', hw.gpus.length ? hw.gpus.map(g => mem(g.vram)).join(' + ') : intelMac ? 'Not used on Intel Macs' : shared ? 'Shared memory' : 'None'],
     ['OS', clean(hw.os || 'Unknown')],
   ];
 }

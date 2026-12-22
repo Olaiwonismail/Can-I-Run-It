@@ -38,6 +38,7 @@ const APPLE = {
   'm3': 100, 'm3 pro': 150, 'm3 max': 400, 'm3 ultra': 819,
   'm4': 120, 'm4 pro': 273, 'm4 max': 546,
   'm5': 153, 'm5 pro': 307, 'm5 max': 614, 'm5 ultra': 1228, 'm6': 170,
+  'a18 pro': 60,                                                  // MacBook Neo
 };
 
 // Published llama.cpp results: tokens/s writing with Llama 2 7B Q4_0 (3.82 GB).
@@ -75,11 +76,14 @@ export function lookupGpu(name) {
   return best && { key: best, bandwidth: TABLE[best][0], vram: TABLE[best][1], bench: benchOf(best) };
 }
 
+/** A chip newer than this table counts as the newest known one of its class, marked "guessed". */
 export function lookupApple(chip) {
-  const m = norm(chip).match(/ (m\d+)(?: (pro|max|ultra))? /);
+  const m = norm(chip).match(/ ([am])(\d+)(?: (pro|max|ultra))? /);
   if (!m) return null;
-  const key = m[2] ? `${m[1]} ${m[2]}` : m[1];
-  return APPLE[key] ? { bandwidth: APPLE[key], bench: benchOf(key) } : null;
+  const keyFor = n => `${m[1]}${n}${m[3] ? ` ${m[3]}` : ''}`;
+  let n = +m[2];
+  while (n > 0 && !APPLE[keyFor(n)]) n--;
+  return n ? { bandwidth: APPLE[keyFor(n)], bench: n === +m[2] ? benchOf(keyFor(n)) : null, guessed: n !== +m[2] } : null;
 }
 
 /** GPUs with no memory of their own: they borrow system RAM. */
