@@ -17,6 +17,8 @@ It reads your hardware, checks it against the newest models on Hugging Face, and
 
 Nothing about your PC is sent anywhere, and it works offline.
 
+To check without installing anything, or to look up a [model](https://spec2model-docs.vercel.app/models/) or [graphics card](https://spec2model-docs.vercel.app/gpu/), use the [website](https://spec2model-docs.vercel.app/).
+
 ## Install
 
 It runs on Windows, macOS and Linux, and needs Node 22 or newer. `npx spec2model` runs it without installing anything.
@@ -87,7 +89,7 @@ Everything is in `~/.cache/spec2model`: the model list (fetched again after 12 h
 npm test            run the tests
 npm run build       bundle the interactive view (done for you when packing)
 npm run snapshot    refresh the offline model list (done for you when publishing)
-npm run page        rebuild the web page in docs/
+npm run page        rebuild the website in docs/ (its address is set in page/build.mjs)
 ```
 
 The interactive view is built with [Ink](https://github.com/vadimdemedes/ink).

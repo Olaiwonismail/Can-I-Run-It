@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://olaiwonismail.github.io/spec2model/sitemap.xml
+Sitemap: https://spec2model-docs.vercel.app/sitemap.xml

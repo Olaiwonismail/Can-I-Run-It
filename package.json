@@ -39,7 +39,7 @@
     "hardware",
     "cli"
   ],
-  "homepage": "https://github.com/Olaiwonismail/spec2model#readme",
+  "homepage": "https://spec2model-docs.vercel.app/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Olaiwonismail/spec2model.git"

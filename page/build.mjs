@@ -14,7 +14,7 @@ import { setFineLogos } from '../src/render.js';
 import { writePages } from './pages.mjs';
 
 // Where the site lives. Search engines need full addresses, so set this to the real one.
-const SITE = (process.env.SITE || 'https://olaiwonismail.github.io/spec2model/').replace(/\/*$/, '/');
+const SITE = (process.env.SITE || 'https://spec2model-docs.vercel.app/').replace(/\/*$/, '/');
 const docs = new URL('../docs/', import.meta.url);
 
 const { models, fetched } = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
