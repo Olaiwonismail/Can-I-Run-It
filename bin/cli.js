@@ -5,6 +5,7 @@ import { detect, override } from '../src/hardware.js';
 import { loadCatalog } from '../src/catalog.js';
 import { analyse, evalQuant } from '../src/estimate.js';
 import { applyFilters, contextLine, FILTERS, fitOf, profile, rate, recommend, why } from '../src/recommend.js';
+import { pageUrl } from '../src/open.js';
 import * as r from '../src/render.js';
 
 const HELP = `
@@ -190,7 +191,7 @@ function showDetail(hw, m, ctx) {
   if (b.table) row('Lookup table', `${r.gb(b.table)}${b.fits ? (b.ssd ? ', read from your SSD' : ', kept in RAM') : ''}`);
   row('License', r.clean(m.license));
   row('Popularity', `${r.count(m.downloads)} downloads in the last month`);
-  row('Page', `https://huggingface.co/${m.repo}`);
+  if (pageUrl(m)) row('Page', pageUrl(m));
   say();
   say(r.rule('EVERY VERSION (lower quality at the top)'));
   r.table([

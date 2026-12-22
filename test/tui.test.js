@@ -6,6 +6,7 @@ import { PassThrough } from 'node:stream';
 import { createElement as h } from 'react';
 import { render } from 'ink';
 import { App, detailLines, keyBar } from '../src/tui.js';
+import { opener, pageUrl } from '../src/open.js';
 import { rate } from '../src/recommend.js';
 import { logoColumn, logoFor, setFineLogos, supportsFine } from '../src/render.js';
 import { analyse } from '../src/estimate.js';
@@ -87,6 +88,65 @@ test('filters: change, show what is active, clear', async () => {
   assert.match(await t.press('x'), /best first/);
   await t.press('q');
   await t.done;
+});
+
+test('right and left switch between the list and the details', async () => {
+  const t = start(120, 24);
+  await t.press('g');
+  const name = () => t.stdout.last.split('\n').find(l => l.startsWith('> ')).slice(0, 30), before = name();
+  assert.match(t.stdout.last, /Compatibility/);
+  await t.press('\x1b[C', ...Array(12).fill('\x1b[B'));
+  assert.equal(name(), before);                               // the list stayed put
+  assert.doesNotMatch(t.stdout.last, /Compatibility/);        // the details scrolled
+  assert.match(t.stdout.last, /back to list/);
+  await t.press('\x1b[D', '\x1b[B');
+  assert.notEqual(name(), before);
+  assert.match(t.stdout.last, /Compatibility/);
+  await t.resize(60, 20);
+  assert.match(await t.press('\x1b[C'), /Compatibility/);
+  assert.match(await t.press('\x1b[D'), /MODEL/);
+  await t.press('q');
+  await t.done;
+});
+
+test('the active side is marked in text, not only in colour', async () => {
+  const t = start(120, 30);
+  await t.press('g');
+  assert.match(t.stdout.last, /> MODELS +=+/);
+  assert.match(t.stdout.last, /  DETAILS +-+/);
+  await t.press('\x1b[C');
+  assert.match(t.stdout.last, /  MODELS +-+/);
+  assert.match(t.stdout.last, /> DETAILS +=+/);
+  await t.press('q');
+  await t.done;
+});
+
+test('o opens the page of the selected model from every view, and says so when it cannot', async () => {
+  const urls = [], openPage = async u => { urls.push(u); return urls.length < 4; };
+  const t = start(120, 30, { openPage });
+  assert.match(await t.press('o'), /Opening .+ in your browser/);
+  await t.press('\x1b[C', 'o');
+  await t.resize(60, 20);
+  await t.press('\x1b[B', '\r', 'o');
+  assert.match(await t.press('o'), /No browser to open here/);
+  assert.equal(urls.length, 4);
+  assert.ok(urls.every(u => /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+$/.test(u)));
+  assert.equal(urls[0], urls[1]);
+  assert.notEqual(urls[1], urls[2]);
+  await t.press('/', 'o');
+  assert.equal(urls.length, 4);                               // typing an "o" is just typing
+  await t.press('\x1b', 'q');
+  await t.done;
+});
+
+test('links: safe ids only, and no opener over SSH or without a desktop', () => {
+  assert.equal(pageUrl({ id: 'Qwen/Qwen3.5-9B' }), 'https://huggingface.co/Qwen/Qwen3.5-9B');
+  assert.equal(pageUrl({ id: 'a/b&calc' }), null);
+  assert.equal(opener('win32', {})[0], 'rundll32');
+  assert.equal(opener('darwin', {})[0], 'open');
+  assert.equal(opener('linux', { DISPLAY: ':0' })[0], 'xdg-open');
+  assert.equal(opener('linux', {}), null);
+  assert.equal(opener('win32', { SSH_CONNECTION: 'x' }), null);
 });
 
 test('resizing switches between one and two panes', async () => {

@@ -1,9 +1,10 @@
 // Interactive view. Every line is measured and cut here, so nothing depends on
 // the terminal wrapping for us, and it stays tidy down to about 30 columns.
-import { createElement as h, useState, useMemo, useRef } from 'react';
+import { createElement as h, useState, useMemo, useRef, useEffect } from 'react';
 import { render, Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import { evalQuant } from './estimate.js';
 import { applyFilters, contextLine, FILTERS, fitOf, profile, rate, recommend, why } from './recommend.js';
+import { openUrl, pageUrl } from './open.js';
 import { clean, command, count, gb, labName, logoColumn, logoFor, matches, mem, params, quality, speed, wrapText } from './render.js';
 
 const COLOR = { Excellent: 'greenBright', Good: 'cyanBright', Limited: 'yellowBright', 'Too big': 'gray' };
@@ -83,7 +84,8 @@ export function detailLines(hw, m, ctx, width) {
   out.push([]);
   text(b.fits ? 'Why this rating:' : 'Why it will not run:', dim);
   why(hw, m).forEach(t => text(t));
-  if (b.fits) { out.push([]); text('Run it (printed when you quit):', dim); text(command(m, b), { color: 'cyanBright' }); }
+  if (b.fits) { out.push([]); text('Run it:', dim); text(command(m, b), { color: 'cyanBright' }); }
+  if (pageUrl(m)) { out.push([]); text('Page:', dim); text(pageUrl(m), { underline: true }); }
   out.push([]);
   fact('Download', gb(b.size));
   if (b.fits) fact('Runs on', b.where === 'GPU+CPU' ? `GPU ${Math.round(b.gpuShare * 100)}%, rest on CPU` : b.where);
@@ -101,7 +103,14 @@ export function detailLines(hw, m, ctx, width) {
   return out;
 }
 
-export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size }) {
+/** Title of one side. The active one differs in shape as well as colour, so it
+ *  still reads without colour: "> MODELS ====" against "  DETAILS ----". */
+function sideTitle(key, name, on, width, note = '') {
+  const rest = Math.max(0, width - name.length - 5 - (note ? note.length + 1 : 0));
+  return line(key, clip([span(`${on ? '>' : ' '} ${name} `, on ? { color: '#000000', backgroundColor: 'cyanBright' } : dim), span(' ' + (on ? '=' : '-').repeat(rest) + (note ? ` ${note}` : ''), on ? { color: 'cyanBright' } : dim)], width));
+}
+
+export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl }) {
   const win = useWindowSize(), { exit } = useApp();
   const cols = Math.max(20, size?.columns ?? win.columns ?? 80), rows = Math.max(8, (size?.rows ?? win.rows ?? 24) - 1);
   const [tab, setTab] = useState(initialQuery ? 1 : 0);
@@ -113,7 +122,10 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
   const [cursor, setCursor] = useState(0);
   const [open, setOpen] = useState(initialOpen);
   const [scroll, setScroll] = useState(0);
+  const [inDetails, setInDetails] = useState(false);          // wide view: which side the arrows control
+  const [notice, setNotice] = useState(null);
   const opened = useRef(null);
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), 4000); return () => clearTimeout(t); }, [notice]);
 
   const models = useMemo(() => rate(hw, raw), [hw, raw]);
   const views = useMemo(() => [recommend(models, filters), applyFilters(models, filters).filter(m => matches(m, query))
@@ -127,16 +139,18 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
   const inner = wide ? listW - 1 : listW;
   const paneW = wide ? cols - listW - 3 : cols;
   const full = rows >= 22, roomy = rows >= 14;                // whole PC profile; column headings
-  const listH = Math.max(1, rows - (full ? 11 : roomy ? 5 : 2));
-  const bodyH = wide ? rows - 1 : rows - 2;
+  const listH = Math.max(1, rows - (full ? 11 : wide ? 6 : roomy ? 5 : 2));
+  const bodyH = rows - 2;                                     // under a title, above the keys
   if (current && open) opened.current = current;
   const lines = current && (wide || open) ? detailLines(hw, current, ctx, paneW) : [];
+  const onRight = wide && inDetails && mode === 'list' && !!current;
   const maxScroll = Math.max(0, lines.length - bodyH), top = Math.min(scroll, maxScroll);
 
   const reset = () => { setCursor(0); setScroll(0); };
   const go = n => { setCursor(Math.max(0, Math.min(list.length - 1, n))); setScroll(0); };
-  const show = i => { setTab(i); reset(); };
+  const show = i => { setTab(i); setInDetails(false); reset(); };
   useInput((input, k) => {
+    if (notice) setNotice(null);
     if (mode === 'typing') {
       if (k.return || k.downArrow) setMode('list');
       else if (k.escape) { setMode('list'); setQuery(''); }
@@ -156,14 +170,21 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
       else if (input === 'x') { setFilters({}); reset(); }
       return;
     }
+    if (input === 'o' && current) {
+      openPage(pageUrl(current)).then(ok => setNotice(ok ? { text: `Opening ${clean(current.name)} in your browser` } : { text: 'No browser to open here. The address is in the details.', bad: true }));
+      return;
+    }
     const reading = open && !wide;
+    if (onRight && (k.leftArrow || k.escape || input === 'h')) return setInDetails(false);
+    if (wide && current && (k.rightArrow || k.return || input === 'l')) return setInDetails(true);
+    if (!wide && !open && current && k.rightArrow) { setScroll(0); return setOpen(true); }
     if (k.escape || (reading && (k.backspace || k.leftArrow))) {
       if (open) setOpen(false); else if (query) setQuery(''); else setFilters({});
       return setScroll(0);
     }
-    if (k.return && current) return wide ? undefined : (setScroll(0), setOpen(!open));
+    if (k.return && current) { setScroll(0); return setOpen(!open); }
     if (input === '/') { setOpen(false); show(1); return setMode('typing'); }
-    if (input === 'f') { setOpen(false); return setMode('filters'); }
+    if (input === 'f') { setOpen(false); setInDetails(false); return setMode('filters'); }
     if (input === 'x') { setFilters({}); return reset(); }
     if (input === 's' && tab === 1) { setSort(s => (s + 1) % SORTS.length); return go(0); }
     if (k.tab) return show(1 - tab);
@@ -171,19 +192,25 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
     if (input === 'n') return go(at + 1);
     if (input === 'p') return go(at - 1);
     const step = k.downArrow || input === 'j' ? 1 : k.upArrow || input === 'k' ? -1 : k.pageDown || input === ' ' ? listH : k.pageUp ? -listH : 0;
-    if (reading) { if (step) setScroll(Math.max(0, Math.min(maxScroll, top + step))); return; }
-    if (wide && (input === ']' || input === '[')) return setScroll(Math.max(0, Math.min(maxScroll, top + (input === ']' ? 5 : -5))));
+    if (reading || onRight) {
+      if (step) setScroll(Math.max(0, Math.min(maxScroll, top + step)));
+      else if (k.home || input === 'g') setScroll(0);
+      else if (k.end || input === 'G') setScroll(maxScroll);
+      return;
+    }
     if (step) go(at + step);
     else if (k.home || input === 'g') go(0);
     else if (k.end || input === 'G') go(list.length - 1);
   });
 
   // [key, what it does, importance]: the least important go first when space runs out.
+  const page = ['o', cols >= 80 ? 'open page' : 'page', 3.5];
   const keys = mode === 'typing' ? [['enter', 'keep', 2], ['esc', 'clear', 1]]
     : mode === 'filters' ? [['up/down', 'choose', 2], ['left/right', 'change', 3], ['x', 'clear', 1], ['enter', 'done', 4]]
-      : open && !wide ? [['up/down', 'scroll', 2], ['n/p', 'next/prev', 1], ['esc', 'back', 4], ['q', 'quit', 3]]
-        : [['up/down', 'move', 1], ...(wide ? [] : [['enter', 'details', 7]]), ['f', 'filter', 5], ['/', 'search', 4], ['tab', tab ? 'recommended' : 'all models', 3], ...(tab ? [['s', 'sort', 2]] : []), ...(wide ? [['[ ]', 'scroll details', 0]] : []), ['q', 'quit', 6]];
-  const footer = line('keys', keyBar(keys, cols));
+      : open && !wide ? [['up/down', 'scroll', 2], ['n/p', 'next/prev', 1], page, ['esc', 'back', 4], ['q', 'quit', 3]]
+        : onRight ? [['up/down', 'scroll', 2], ['left', 'back to list', 4], ['n/p', 'next/prev', 1], page, ['q', 'quit', 3]]
+        : [['up/down', 'move', 1], ...(wide ? [['right', 'details', 6]] : [['enter', 'details', 7]]), ['f', 'filter', 5], ['/', 'search', 4], ['tab', !wide ? 'view' : tab ? 'recommended' : 'all models', 3], page, ...(tab ? [['s', 'sort', 2]] : []), ['q', 'quit', 6]];
+  const footer = notice ? line('keys', [span(fit(` ${notice.text}`, cols), { color: notice.bad ? 'yellowBright' : 'greenBright', bold: true })]) : line('keys', keyBar(keys, cols));
 
   if (open && !wide && current) {
     const more = maxScroll ? ` ${Math.round((top / maxScroll) * 100)}%` : '';
@@ -196,8 +223,9 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
   // 1. The PC: five lines when there is height for them, otherwise one.
   const facts = profile(hw, { clean, mem }), title = hw.simulated ? 'WHAT-IF PC' : 'YOUR PC';
   const short = `${mem(hw.ram.total)} RAM, ${hw.gpus.length ? `${facts[2][1]} ${facts[3][1]}` : 'no graphics card'}, ${facts[0][1]}`;
-  const pc = full ? [line('pc', [span(title, { bold: true, color: 'cyanBright' })]), ...facts.map(([k, v]) => line(k, [span(fit(k, 6), dim), span(fit(v, inner - 6))])), line('gap', [span(' ')])]
-    : roomy ? [line('pc', clip([span(title + ' ', { bold: true, color: 'cyanBright' }), span(fit(short, inner - title.length - 1), dim)], inner))] : [];
+  const listTitle = wide ? [sideTitle('lt', 'MODELS', !onRight, inner)] : [];
+  const pc = full ? [line('pc', [span(title, { bold: true, color: 'cyanBright' })]), ...facts.map(([k, v]) => line(k, [span(fit(k, 6), dim), span(fit(v, inner - 6))])), ...(wide ? listTitle : [line('gap', [span(' ')])])]
+    : roomy ? [line('pc', clip([span(title + ' ', { bold: true, color: 'cyanBright' }), span(fit(short, inner - title.length - 1), dim)], inner)), ...listTitle] : [];
 
   // 2. The models.
   const names = cols >= 36 ? ['Recommended', 'All models'] : ['Top', 'All'];
@@ -207,20 +235,22 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
     : chosen ? [chosen] : tab === 0 ? [span('models that fit your PC, best first', dim)]
       : [span(`sorted by ${SORTS[sort][0]}`, dim), span(list.length > listH ? `, ${at + 1} of ${list.length}` : '', dim)];
 
+  const sel = onRight ? { backgroundColor: '#3a3a3a' } : { inverse: true };   // muted while the details are active
   const first = Math.max(0, Math.min(at - Math.floor(listH / 2), list.length - listH));
   const body = mode === 'filters' ? FILTERS.map((f, i) => {
     const v = filters[f.key] || 'Any', on = i === filterRow, note = f.notes?.[v];
     return line(f.key, clip([span(`${on ? '>' : ' '} ${fit(f.label, 8)}`, on ? { bold: true } : dim), span(`${on ? '<' : ' '} ${v} ${on ? '>' : ' '}`, v === 'Any' ? { bold: on } : { color: 'cyanBright', bold: true }), span(note ? ` ${note}` : '', dim)], inner));
   }) : list.length ? list.slice(first, first + listH).map((m, i) => {
     const r = rowText(m, inner, tab === 0 ? first + i + 1 : 0), on = first + i === at;
-    return line(m.id, [span(`${on ? '>' : ' '} ${r.name}`, on ? { inverse: true, bold: true } : m.best.fits ? {} : dim), span('  ', on ? { inverse: true } : {}), span(r.tail, { color: COLOR[m.fit], inverse: on })]);
+    return line(m.id, [span(`${on ? '>' : ' '} ${r.name}`, on ? { ...sel, bold: true } : m.best.fits ? {} : dim), span('  ', on ? sel : {}), span(r.tail, { color: COLOR[m.fit], ...(on ? sel : {}) })]);
   }) : [line('none', [span(fit(active.length ? '  Nothing matches. Press x to clear.' : query ? '  Nothing matches. Press esc to clear.' : '  Nothing fits this PC. See all with tab.', inner), { color: 'yellowBright' })])];
 
   const heading = mode === 'filters' ? fit('  FILTER THE LIST', inner) : headText(inner, tab === 0);
   const left = h(Box, { flexDirection: 'column', width: listW, flexShrink: 0 }, ...pc, line('tabs', clip(tabs, inner)),
     ...(roomy ? [line('status', clip(status, inner)), line('h', [span(heading, dim)])] : []), ...body);
   // 3. Details of the selected model, always visible when there is room.
-  const right = wide && h(Box, { flexDirection: 'column', width: paneW + 3, height: bodyH, borderStyle: 'classic', borderColor: 'gray', borderTop: false, borderBottom: false, borderRight: false, paddingLeft: 2 },
+  const right = wide && h(Box, { flexDirection: 'column', width: paneW + 3, height: bodyH + 1, borderStyle: 'classic', borderColor: onRight ? 'cyanBright' : 'gray', borderTop: false, borderBottom: false, borderRight: false, paddingLeft: 2 },
+    sideTitle('rt', 'DETAILS', onRight, paneW, !maxScroll ? '' : top >= maxScroll ? 'end' : `${Math.round((top / maxScroll) * 100)}%, more below`),
     ...lines.slice(top, top + bodyH).map((l, i) => line(i, l.length ? l : [span(' ')])));
   return h(Box, { flexDirection: 'column', height: rows, width: cols },
     h(Box, { flexGrow: 1 }, left, right),
