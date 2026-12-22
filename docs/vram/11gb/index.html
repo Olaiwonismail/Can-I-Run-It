@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Best local LLMs for 11 GB of VRAM</title>
+<meta name="description" content="17 of 64 current open models fit entirely in 11 GB of VRAM. Best match: gemma-4-12B-it. See the speed on every 11 GB graphics card.">
+<link rel="canonical" href="https://olaiwonismail.github.io/spec2model/vram/11gb/">
+<meta property="og:title" content="Best local LLMs for 11 GB of VRAM">
+<meta property="og:description" content="17 of 64 current open models fit entirely in 11 GB of VRAM. Best match: gemma-4-12B-it. See the speed on every 11 GB graphics card.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://olaiwonismail.github.io/spec2model/vram/11gb/">
+<meta property="og:site_name" content="spec2model">
+<meta property="og:image" content="https://olaiwonismail.github.io/spec2model/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#e3e9eb">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&family=Onest:wght@400;700&display=swap">
+<link rel="stylesheet" href="../../style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"spec2model","item":"https://olaiwonismail.github.io/spec2model/"},{"@type":"ListItem","position":2,"name":"PCs and Macs","item":"https://olaiwonismail.github.io/spec2model/gpu/"},{"@type":"ListItem","position":3,"name":"11 GB of VRAM","item":"https://olaiwonismail.github.io/spec2model/vram/11gb/"}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+  <a class="name" href="../../">spec2model</a>
+  <nav aria-label="Main">
+    <a href="../../models/">Models</a>
+    <a href="../../gpu/">PCs and Macs</a>
+    <a class="star" href="https://github.com/Olaiwonismail/spec2model"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 .9l2.1 4.5 4.9.6-3.6 3.4.9 4.9L8 11.9l-4.3 2.4.9-4.9L1 6l4.9-.6z"/></svg>Star on GitHub</a>
+  </nav>
+</header>
+<main id="main" class="wrap page">
+  <nav class="crumbs small" aria-label="You are here"><a href="../../">spec2model</a> <span aria-hidden="true">/</span> <a href="../../gpu/">PCs and Macs</a> <span aria-hidden="true">/</span> <span aria-current="page">11 GB of VRAM</span></nav>
+  <h1>The best local AI models for 11 GB of VRAM</h1>
+  <p class="answer">A graphics card with 11 GB of memory can hold <strong>17 of 64</strong> current open models entirely, which is the fastest way to run them. The best match is gemma-4-12B-it, at 28 to 48 tokens a second depending on the card. Bigger models still run if they are split with your normal memory, but slower.</p>
+  <h2>What fits entirely in 11 GB</h2>
+  <table class="data">
+<thead><tr><th scope="col">Model</th><th scope="col" class="num">Tokens a second</th><th scope="col" class="num extra">Memory</th><th scope="col" class="extra">Download</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="../../models/gemma-4-12b-it/">gemma-4-12B-it</a> <span class="small">Google</span></th><td class="num">28 to 48</td><td class="num extra">10.1 GB</td><td class="extra">UD-Q5_K_XL, 8.6 GB</td></tr>
+<tr><th scope="row"><a href="../../models/nemotron-3-5-bolt-e4b/">Nemotron-3.5-Bolt-E4B</a> <span class="small">NVIDIA</span></th><td class="num">29 to 50</td><td class="num extra">8.9 GB</td><td class="extra">UD-Q8_K_XL, 8.2 GB</td></tr>
+<tr><th scope="row"><a href="../../models/ornith-1-0-9b/">Ornith-1.0-9B</a> <span class="small">Ornith</span></th><td class="num">27 to 47</td><td class="num extra">9.6 GB</td><td class="extra">UD-Q6_K_XL, 8.8 GB</td></tr>
+<tr><th scope="row"><a href="../../models/qwen3-5-9b/">Qwen3.5-9B</a> <span class="small">Alibaba Qwen</span></th><td class="num">27 to 47</td><td class="num extra">9.6 GB</td><td class="extra">UD-Q6_K_XL, 8.8 GB</td></tr>
+<tr><th scope="row"><a href="../../models/gemma-4-e4b-it/">gemma-4-E4B-it</a> <span class="small">Google</span></th><td class="num">27 to 47</td><td class="num extra">9.5 GB</td><td class="extra">UD-Q8_K_XL, 8.7 GB</td></tr>
+<tr><th scope="row"><a href="../../models/gemma-4-e2b-it/">gemma-4-E2B-it</a> <span class="small">Google</span></th><td class="num">45 to 78</td><td class="num extra">6.0 GB</td><td class="extra">UD-Q8_K_XL, 5.3 GB</td></tr>
+<tr><th scope="row"><a href="../../models/qwen3-5-4b/">Qwen3.5-4B</a> <span class="small">Alibaba Qwen</span></th><td class="num">40 to 69</td><td class="num extra">6.8 GB</td><td class="extra">UD-Q8_K_XL, 6.0 GB</td></tr>
+</tbody></table>
+  <p class="small">The range runs from GTX 1080 Ti to RTX 2080 Ti, the slowest and fastest cards here.</p>
+  <h2>Cards with 11 GB, fastest first</h2>
+  <table class="data">
+<thead><tr><th scope="col">Card</th><th scope="col" class="num">Memory speed</th><th scope="col">Best match with 32 GB of RAM</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="../../gpu/rtx-2080-ti/">RTX 2080 Ti</a></th><td class="num">616 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 23 tokens a second</td></tr>
+<tr><th scope="row"><a href="../../gpu/gtx-1080-ti/">GTX 1080 Ti</a></th><td class="num">484 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 22 tokens a second</td></tr>
+</tbody></table>
+  <h2>Other sizes</h2>
+  <ul class="links"><li><a href="../../vram/4gb/">4 GB of VRAM</a></li><li><a href="../../vram/6gb/">6 GB of VRAM</a></li><li><a href="../../vram/8gb/">8 GB of VRAM</a></li><li><a href="../../vram/10gb/">10 GB of VRAM</a></li><li><a href="../../vram/12gb/">12 GB of VRAM</a></li><li><a href="../../vram/16gb/">16 GB of VRAM</a></li><li><a href="../../vram/20gb/">20 GB of VRAM</a></li><li><a href="../../vram/24gb/">24 GB of VRAM</a></li><li><a href="../../vram/32gb/">32 GB of VRAM</a></li><li><a href="../../vram/48gb/">48 GB of VRAM</a></li></ul>
+  <section class="cta" aria-labelledby="cta">
+    <h2 id="cta">Check your own PC</h2>
+    <p>These are estimates for a typical desktop with DDR5-5200 memory. The free command reads your real parts, and can measure the real speed.</p>
+    <button type="button" class="copy" data-copy="npx spec2model"><code>npx spec2model</code><span class="tag">Copy</span></button>
+    <p>Or <a href="../../#try">let the browser check it</a>, with nothing to install.</p>
+  </section>
+</main>
+<footer class="wrap">
+  <p>spec2model is free under the MIT license. Numbers updated <time datetime="2026-12-22">22 December 2026</time>.</p>
+  <p><a href="https://github.com/Olaiwonismail/spec2model">Source on GitHub</a></p>
+</footer>
+<p class="hidden" role="status" id="copied"></p>
+<script src="../../copy.js" defer></script>
+</body>
+</html>

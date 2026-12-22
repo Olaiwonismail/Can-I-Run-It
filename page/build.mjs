@@ -11,6 +11,11 @@ import { App } from '../src/tui.js';
 import { analyse } from '../src/estimate.js';
 import { override } from '../src/hardware.js';
 import { setFineLogos } from '../src/render.js';
+import { writePages } from './pages.mjs';
+
+// Where the site lives. Search engines need full addresses, so set this to the real one.
+const SITE = (process.env.SITE || 'https://olaiwonismail.github.io/spec2model/').replace(/\/*$/, '/');
+const docs = new URL('../docs/', import.meta.url);
 
 const { models, fetched } = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
 const base = { os: 'Windows 11', platform: 'win32', cpu: { name: 'AMD Ryzen 5 7600', cores: 6, threads: 12 }, ram: { total: 34.36, free: 22, bandwidth: 83.2, type: 'DDR5-5200' }, gpus: [], integrated: [], unified: false, diskFree: 400, measured: null };
@@ -52,7 +57,7 @@ async function screen(columns, rows, keys) {
 const wide = await screen(140, 34, []), narrow = await screen(40, 30, ['\r']);
 
 const keep = ({ id, name, lab, params, active, arch, context, created, downloads, uses, license, loop, vision, quants }) => ({ id, name, lab, params, active, arch, context, created, downloads, uses, license, loop, vision, quants: quants.map(({ files, ...q }) => q) });
-const data = JSON.stringify({ fetched, models: models.map(keep), wide, narrow });
+const data = JSON.stringify({ fetched, models: models.map(keep) });
 const result = await build({
   entryPoints: ['page/app.js'], outfile: 'docs/page.js', absWorkingDir: fileURLToPath(new URL('..', import.meta.url)), bundle: true, format: 'iife', target: 'es2022', minify: true, metafile: true, charset: 'utf8',
   plugins: [{ name: 'page', setup(b) {
@@ -62,5 +67,27 @@ const result = await build({
   } }],
   define: { 'import.meta.url': '"https://localhost/"' },
 });
+await build({ entryPoints: ['page/copy.js'], outfile: 'docs/copy.js', absWorkingDir: fileURLToPath(new URL('..', import.meta.url)), bundle: true, format: 'iife', target: 'es2022', minify: true });
+
+// ---- the search pages, and the parts of the front page that come from the data
+const made = writePages({ models, fetched, site: SITE, out: docs });
+let front = fs.readFileSync(new URL('index.html', docs), 'utf8');
+const put = (name, html) => {
+  const at = new RegExp(`(<!--${name}-->)[^]*?(<!--/${name}-->)`);
+  if (!at.test(front)) throw new Error(`docs/index.html has no place for "${name}"`);
+  front = front.replace(at, (_, a, b) => a + html + b);
+};
+put('wide', wide); put('narrow', narrow); put('date', made.nice); put('count', made.count); put('rows', `\n${made.rows}\n`); put('popular', made.popular); put('hardware', made.hardware); put('total', String(models.length));
+front = front.replace(/(<link rel="canonical" href="|<meta property="og:url" content=")[^"]*/g, `$1${SITE}`).replace(/(<meta property="og:image" content=")[^"]*/, `$1${SITE}share.png`)
+  .replace(/(<script type="application\/ld\+json">)[^]*?(<\/script>)/, (_, a, b) => a + JSON.stringify({ '@context': 'https://schema.org', '@graph': [
+    { '@type': 'WebSite', name: 'spec2model', url: SITE },
+    { '@type': 'SoftwareApplication', name: 'spec2model', url: SITE, description: 'Checks your PC and shows which open AI models it can run, how fast, and which file to download.', applicationCategory: 'DeveloperApplication', operatingSystem: 'Windows, macOS, Linux', softwareRequirements: 'Node.js 22 or newer', image: `${SITE}share.png`, isAccessibleForFree: true, license: 'https://opensource.org/license/mit', sameAs: 'https://github.com/Olaiwonismail/spec2model', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } },
+  ] }) + b);
+fs.writeFileSync(new URL('index.html', docs), front);
+const lost = new URL('404.html', docs);      // shown at any address, so it can't use relative ones
+fs.writeFileSync(lost, fs.readFileSync(lost, 'utf8').replace(/(<link rel="(?:icon|stylesheet)" href=")(?!https:\/\/fonts)[^"]*?(favicon\.svg|style\.css)"/g, `$1${SITE}$2"`).replace(/(<a data-home href=")[^"]*/, `$1${SITE}`));
+fs.writeFileSync(new URL('sitemap.xml', docs), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...made.urls].map(u => `<url><loc>${SITE}${u}</loc><lastmod>${made.day}</lastmod></url>`).join('\n')}\n</urlset>\n`);
+fs.writeFileSync(new URL('robots.txt', docs), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
+console.log(`${made.urls.length + 1} pages for ${SITE}`);
 console.log(`docs/page.js: ${Math.round(Object.values(result.metafile.outputs)[0].bytes / 1024)} KB, ${models.length} models, list from ${fetched.slice(0, 10)}`);
 process.exit();

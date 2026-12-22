@@ -1,30 +1,17 @@
 // The web page. It runs the tool's own maths on whatever PC is picked.
 import SPEC from 'spec:data';
-import { analyse } from '../src/estimate.js';
-import { chipName, listChips, lookupApple, lookupGpu } from '../src/gpus.js';
-import { rate, recommend } from '../src/recommend.js';
+import { chipName, listChips } from '../src/gpus.js';
+import { recommend } from '../src/recommend.js';
 import { clean, gb, labName, speed } from '../src/render.js';
 import { readBrowser } from './browser.js';
+import './copy.js';
+import { buildPc, cardOf, modelName, modelPath, RAM, rated } from './pc.js';
 
-const GIB = 1.073741824, RAM = [8, 16, 24, 32, 48, 64, 96, 128];
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-$('.screen.wide').innerHTML = SPEC.wide;
-$('.screen.narrow').innerHTML = SPEC.narrow;
-$('#date').textContent = new Date(SPEC.fetched).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-
-// ---- the PC -----------------------------------------------------------------
-const cardOf = gpu => (gpu === 'none' || lookupApple(gpu) ? null : lookupGpu(gpu));
-/** A page can't see memory speed, so it counts on ordinary DDR5. Apple chips have a known one. */
-function build(ram, gpu) {
-  const apple = gpu !== 'none' && lookupApple(gpu), card = cardOf(gpu);
-  return { simulated: true, platform: apple ? 'darwin' : 'win32', cpu: { name: '' }, unified: !!apple, integrated: [], measured: null, diskFree: null,
-    ram: { total: ram * GIB, free: null, bandwidth: apple ? apple.bandwidth : 83.2, bench: apple ? apple.bench : null },
-    gpus: card ? [{ name: chipName(gpu), vram: card.vram * GIB, bandwidth: card.bandwidth, bench: card.bench }] : [] };
-}
 function solve(ram, gpu) {
-  const hw = build(ram, gpu), all = rate(hw, analyse(hw, SPEC.models, 8192)), vram = hw.gpus[0]?.vram || 0;
+  const hw = buildPc(ram, gpu), all = rated(hw, SPEC.models), vram = hw.gpus[0]?.vram || 0;
   return {
     fits: all.filter(m => m.best.fits).length,
     models: recommend(all).map(m => {
@@ -67,6 +54,8 @@ function detail(x) {
     card && x.inRam >= 0.05 && ['Note', 'Too big for the graphics card alone, so the rest sits in slower memory'],
   ].filter(Boolean);
   for (const [k, v] of rows) { const d = el('div'); d.append(el('dt', '', k), el('dd', '', v)); facts.append(d); }
+  const more = el('div'), a = el('a', '', `Speed on other PCs, and every version`); a.href = modelPath(x.m);
+  more.append(el('dt', '', 'More'), el('dd')); more.lastChild.append(a); facts.append(more);
   box.append(bars, facts);
   return box;
 }
@@ -90,7 +79,7 @@ function option(group, value, label, checked, onPick) {
 function drawList() {
   $('#count').textContent = `${pc.fits} of ${SPEC.models.length} current models fit.${pc.models.length ? ` These ${pc.models.length} suit it best. Pick one to see more.` : ''}`;
   $('#list').replaceChildren(...pc.models.map((x, i) => {
-    const text = el('span', 'row'), name = el('span', 'model-name', clean(x.m.name).replace(/^NVIDIA-/, ''));
+    const text = el('span', 'row'), name = el('span', 'model-name', clean(modelName(x.m)));
     name.append(el('small', '', labName(x.m.lab)));
     text.append(name, el('span', 'num', gb(x.b.need)), el('span', 'num speed', x.speed), el('span', 'fit', x.m.fit));
     return option('model', i, text, i === pick.model, v => { pick.model = +v; drawModel(true); });
@@ -116,21 +105,6 @@ $('#seen').textContent = seen.says;
 if (seen.phone) $('#try').textContent = 'Try a PC like yours';
 drawPc();
 
-// ---- copying the commands -----------------------------------------------------
+// ---- the visitor's own system stands out in the install boxes
 const os = seen.phone ? null : /Windows/.test(navigator.userAgent) ? 'windows' : /Macintosh/.test(navigator.userAgent) ? 'mac' : /Linux|X11/.test(navigator.userAgent) ? 'linux' : null;
 if (os) $(`#${os}`).classList.add('yours');
-
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch {
-    const t = el('textarea'); t.value = text; t.className = 'hidden';                // older browsers, or no permission
-    document.body.append(t); t.select();
-    const ok = document.execCommand('copy'); t.remove(); return ok;
-  }
-}
-for (const b of document.querySelectorAll('[data-copy]')) b.addEventListener('click', async () => {
-  const ok = await copy(b.dataset.copy), tag = b.querySelector('.tag');
-  b.focus();
-  tag.textContent = ok ? 'Copied' : 'Not copied';
-  $('#copied').textContent = ok ? 'Command copied' : 'The browser blocked copying. Type the command instead.';
-  setTimeout(() => { tag.textContent = 'Copy'; $('#copied').textContent = ''; }, 2000);
-});
