@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 const LOGOS = JSON.parse(fs.readFileSync(new URL('./logos.json', import.meta.url), 'utf8'));
+const FINE = JSON.parse(fs.readFileSync(new URL('./logos-fine.json', import.meta.url), 'utf8'));
 
 const LABS = {
   Qwen: ['qwen', 'Alibaba Qwen'], 'meta-models': ['meta', 'Meta'], 'meta-llama': ['meta', 'Meta'], google: ['google', 'Google'],
@@ -11,7 +12,18 @@ const LABS = {
   thinkingmachines: ['letter:T', 'Thinking Machines'], 'ornith-ai': ['letter:O', 'Ornith'], tencent: ['letter:T', 'Tencent'], XiaomiMiMo: ['letter:M', 'Xiaomi MiMo'],
 };
 export const labName = lab => LABS[lab]?.[1] || lab;
-export const logoFor = lab => LOGOS[LABS[lab]?.[0]] || LOGOS['letter:' + (lab.match(/[a-z]/i)?.[0] || 'A').toUpperCase()];
+/** Braille packs 2x4 dots into one character: the closest a terminal gets to tiny text. */
+let fine = false;
+export const setFineLogos = on => { fine = on; };
+/** Old Windows consoles and the bare Linux console have no braille glyphs. */
+export function supportsFine(env = process.env, platform = process.platform) {
+  if (platform === 'win32') return !!(env.WT_SESSION || env.TERM_PROGRAM || env.TERM || env.ConEmuANSI);
+  return env.TERM !== 'linux' && env.TERM !== 'dumb' && !/^(C|POSIX)$/.test(env.LC_ALL || env.LANG || '');
+}
+export function logoFor(lab) {
+  const set = fine ? FINE : LOGOS, letter = 'letter:' + (lab.match(/[a-z]/i)?.[0] || 'A').toUpperCase();
+  return (fine && lab === 'ornith-ai' && set.ornith) || set[LABS[lab]?.[0]] || set[letter];
+}
 
 // ---- colour ---------------------------------------------------------------
 let depth = 0;
@@ -38,8 +50,39 @@ const padStart = (s, n) => ' '.repeat(Math.max(0, n - plain(s).length)) + s;
 /** Model names come from the internet: keep control codes out of the terminal. */
 export const clean = s => String(s).replace(/[^\x20-\x7e]/g, '');
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 2) + '..' : s);
-export const termWidth = () => Math.max(60, Math.min(process.stdout.columns || 110, 130));
-export const rule = (title, w = termWidth()) => bold(cyan(`== ${title} `)) + dim('='.repeat(Math.max(0, Math.min(w, 110) - title.length - 4)));
+export const termWidth = () => Math.max(24, Math.min(process.stdout.columns || 110, 130));
+/** Word wrap; words longer than a line (commands, URLs) are split. */
+export function wrapText(s, width) {
+  const out = []; let cur = '';
+  for (let word of s.split(' ')) {
+    if (cur && cur.length + 1 + word.length <= width) { cur += ' ' + word; continue; }
+    if (cur) out.push(cur);
+    while (word.length > width) { out.push(word.slice(0, width)); word = word.slice(width); }
+    cur = word;
+  }
+  return [...out, cur];
+}
+/** Word wrap that ignores colour codes, with later lines indented. */
+export function wrapColored(s, width, indent = 2) {
+  if (plain(s).length <= width) return s;
+  const lead = s.match(/^ */)[0], out = []; let cur = lead, len = lead.length, fresh = true;
+  for (const word of s.slice(lead.length).split(' ')) {
+    const n = plain(word).length;
+    if (!fresh && len + 1 + n > width) { out.push(cur); cur = ' '.repeat(indent); len = indent; fresh = true; }
+    cur += (fresh ? '' : ' ') + word; len += n + (fresh ? 0 : 1); fresh = false;
+  }
+  return [...out, cur].join('\n');
+}
+const squash = s => s.toLowerCase().replace(/[^a-z0-9.]/g, '');
+export const matches = (m, query) => [m.name, m.id, labName(m.lab)].some(s => squash(s).includes(squash(query)));
+export const isExactly = (m, query) => [m.name, m.id].some(s => squash(s) === squash(query));
+export const tag = b => b.name;
+export const command = (m, b) => (b.files === 1 ? `ollama run hf.co/${m.repo}:${tag(b)}` : `llama-server -hf ${m.repo}:${tag(b)}`);
+export const quality = n => ({ 1: 'very rough', 2: 'rough', 3: 'reduced', 4: 'good', 5: 'very good', 6: 'near original', 8: 'like original', 16: 'original' }[n] || '');
+export function rule(title, w = termWidth()) {
+  if (title.length + 4 > w) title = cut(title.replace(/ \(.*\)$/, '').replace(' MODELS RUN ON THIS PC', ' MODELS RUN HERE'), w - 4);
+  return bold(cyan(`== ${title} `)) + dim('='.repeat(Math.max(0, Math.min(w, 110) - title.length - 4)));
+}
 
 export const gb = n => (n >= 100 ? `${Math.round(n)} GB` : n >= 1 ? `${n.toFixed(1)} GB` : `${Math.round(n * 1000)} MB`);
 /** RAM and VRAM the way they are printed on the box (32 GB, not 34.4). */
@@ -74,6 +117,11 @@ export function logoLines(lab) {
 
 /** Logo on the left, text on the right, both centred vertically. */
 export function beside(left, right, gap = 3) {
+  if (termWidth() < 80) {
+    // Commands stay on one line so they can be copied.
+    const isCommand = l => /^(ollama run|llama-server) /.test(plain(l));
+    return [...left, '', ...right.flatMap(l => (isCommand(l) ? [l] : wrapColored(l, termWidth() - 2).split('\n')))].map(l => '  ' + l);
+  }      // no room side by side
   const w = Math.max(28, ...left.map(l => plain(l).length)), h = Math.max(left.length, right.length);
   const lo = Math.floor((h - left.length) / 2), ro = Math.floor((h - right.length) / 2);
   return Array.from({ length: h }, (_, i) => ('  ' + padEnd(left[i - lo] ?? '', w + gap) + (right[i - ro] ?? '')).trimEnd());
@@ -81,8 +129,15 @@ export function beside(left, right, gap = 3) {
 
 export function table(cols, rows) {
   const width = termWidth();
-  let use = cols.filter(c => !c.min || width >= c.min);
-  const w = use.map(c => Math.min(c.max || 99, Math.max(c.head.length, ...rows.map(r => plain(c.get(r)).length))));
+  const natural = c => Math.min(c.max || 99, Math.max(c.head.length, ...rows.map(r => plain(c.get(r)).length)));
+  // Drop the least important columns until the first one keeps a readable width.
+  let use = cols;
+  const rest = () => use.slice(1).reduce((n, c) => n + natural(c) + 2, 2);
+  while (width - rest() < Math.min(natural(cols[0]), 22) && use.some(c => c.drop)) {
+    const worst = Math.max(...use.map(c => c.drop || 0));
+    use = use.filter(c => c.drop !== worst);
+  }
+  const w = use.map((c, i) => (i ? natural(c) : Math.max(8, Math.min(natural(c), width - rest()))));
   const line = (cells, f = x => x) => '  ' + cells.map((s, i) => f((use[i].right ? padStart : padEnd)(s, w[i]))).join('  ').trimEnd();
   return [line(use.map(c => c.head), dim), dim('  ' + w.map(n => '-'.repeat(n)).join('  ')),
     ...rows.map(r => line(use.map((c, i) => { const s = c.get(r); return plain(s) === s ? cut(s, w[i]) : s; })))];
@@ -94,4 +149,4 @@ __      _(_) | | (_) |_   _ __ _   _ _ __      |__ \
 \ \ /\ / / | | | | | __| | '__| | | | '_ \       / /
  \ V  V /| | | | | | |_  | |  | |_| | | | |     |_|
   \_/\_/ |_|_|_| |_|\__| |_|   \__,_|_| |_|     (_)`;
-export const banner = () => BANNER.split('\n').slice(1).map((l, i) => hex(['#22d3ee', '#38bdf8', '#60a5fa', '#818cf8', '#a78bfa'][i], l)).join('\n');
+export const banner = () => (termWidth() < 56 ? bold(cyan('WILL IT RUN?')) : BANNER.split('\n').slice(1).map((l, i) => hex(['#22d3ee', '#38bdf8', '#60a5fa', '#818cf8', '#a78bfa'][i], l)).join('\n'));
