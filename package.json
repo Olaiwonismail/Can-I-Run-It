@@ -1,0 +1,17 @@
+{
+  "name": "willitrun-ai",
+  "version": "0.1.0",
+  "description": "Checks your PC and tells you which of the latest open-source AI models it can run, how fast, and at what quality.",
+  "type": "module",
+  "bin": { "willitrun-ai": "bin/cli.js" },
+  "files": ["bin", "src", "data"],
+  "engines": { "node": ">=18.17" },
+  "scripts": {
+    "start": "node bin/cli.js",
+    "test": "node --test",
+    "snapshot": "node src/build-snapshot.js",
+    "prepublishOnly": "npm test"
+  },
+  "keywords": ["llm", "ai", "local-llm", "gguf", "llama.cpp", "ollama", "gpu", "vram", "hardware", "cli"],
+  "license": "MIT"
+}

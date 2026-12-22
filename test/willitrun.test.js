@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { lookupGpu, lookupApple, isIntegrated } from '../src/gpus.js';
+import { ramBandwidth, makeGpu, override, GIB } from '../src/hardware.js';
+import { parseQuants, parseConfig, sizeFromName, familyKey } from '../src/catalog.js';
+import { evalQuant, bestQuant, analyse, picks, diskOk } from '../src/estimate.js';
+import { logoFor, clean } from '../src/render.js';
+
+const snapshot = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
+const pc = (ram, gpu, extra = {}) => ({ platform: 'linux', unified: false, ram: { total: ram * GIB, free: null, bandwidth: 80 }, gpus: gpu ? [makeGpu(gpu)] : [], ...extra });
+const near = (a, b, tol = 0.35) => assert.ok(Math.abs(a - b) / b <= tol, `${a.toFixed(1)} is not within ${tol * 100}% of ${b}`);
+const dense8 = { params: 8, active: 8, context: 131072, arch: { kvPerToken: 131072, kvPerTokenSliding: 0 } };
+const q4 = { name: 'Q4_K_M', bits: 4, size: 4.92, files: 1 };
+
+test('GPU names resolve to the right card', () => {
+  assert.equal(lookupGpu('NVIDIA GeForce RTX 4070 Ti SUPER').key, 'rtx 4070 ti super');
+  assert.equal(lookupGpu('NVIDIA GeForce RTX 4070').key, 'rtx 4070');
+  assert.equal(lookupGpu('NVIDIA GeForce RTX 4070 Laptop GPU').key, 'rtx 4070 laptop');
+  assert.equal(lookupGpu('rtx4090').key, 'rtx 4090');
+  assert.equal(lookupGpu('AMD Radeon RX 7900 XTX').key, 'rx 7900 xtx');
+  assert.equal(lookupGpu('Intel(R) Arc(TM) B580 Graphics').key, 'arc b580');
+  assert.equal(lookupGpu('Mystery 9000'), null);
+  assert.equal(lookupApple('Apple M4 Pro'), 273);
+});
+
+test('built-in graphics are not mistaken for real GPUs', () => {
+  for (const n of ['Intel(R) Iris(R) Xe Graphics', 'Intel(R) UHD Graphics 770', 'AMD Radeon(TM) Graphics', 'AMD Radeon 780M Graphics', 'Intel(R) Arc(TM) Graphics']) assert.ok(isIntegrated(n), n);
+  for (const n of ['NVIDIA GeForce RTX 3060', 'AMD Radeon RX 6600', 'Intel(R) Arc(TM) A770 Graphics']) assert.ok(!isIntegrated(n), n);
+});
+
+test('RAM bandwidth', () => {
+  assert.equal(ramBandwidth(5200, 8, 'i5'), 83.2);
+  assert.equal(ramBandwidth(3200, 1, 'i5'), 25.6);
+  assert.equal(ramBandwidth(null, 2, 'i5'), null);
+});
+
+test('model names give size and active size', () => {
+  assert.deepEqual(sizeFromName('Qwen4-35B-A3B'), { params: 35, active: 3 });
+  assert.deepEqual(sizeFromName('Mistral-Large-4-1T-A52B'), { params: 1000, active: 52 });
+  assert.equal(sizeFromName('LFM2.5-230M').params, 0.23);
+  assert.deepEqual(sizeFromName('gemma-4-E4B-it'), {});
+  assert.equal(familyKey('deepseek-ai/DeepSeek-V4.1-Flash-1017'), familyKey('deepseek-ai/DeepSeek-V4.1-Flash-1214'));
+});
+
+test('split files add up, helper files are ignored, lookup tables are found', () => {
+  const qs = parseQuants([
+    { path: 'UD-Q4_K_M/m-UD-Q4_K_M-00001-of-00002.gguf', size: 24e9 }, { path: 'UD-Q4_K_M/m-UD-Q4_K_M-00002-of-00002.gguf', size: 11.52e9 },
+    { path: 'engram/m-engram-IQ4_NL.gguf_file', size: 11.52e9 }, { path: 'MTP/mtp-m-Q4_K.gguf', size: 2e9 },
+    { path: 'dspark/dspark-m-BF16.gguf', size: 11e9 }, { path: 'mmproj-BF16.gguf', size: 1e9 }, { path: 'm-Q8_0.gguf', size: 40e9 },
+  ]);
+  assert.deepEqual(qs.map(q => [q.name, q.size, q.files, q.table]), [['UD-Q4_K_M', 35.52, 2, 11.52], ['Q8_0', 40, 1, undefined]]);
+});
+
+test('config parsing handles experts, sliding windows and loops', () => {
+  const moe = parseConfig({ num_hidden_layers: 48, hidden_size: 2048, num_attention_heads: 32, num_key_value_heads: 4, head_dim: 128, num_experts: 128, num_experts_per_tok: 8, moe_intermediate_size: 768 }, 30.5);
+  assert.ok(moe.active > 1.9 && moe.active < 5, String(moe.active));
+  const slide = parseConfig({ num_hidden_layers: 2, hidden_size: 64, num_attention_heads: 4, num_key_value_heads: 4, sliding_window: 512, layer_types: ['sliding_attention', 'full_attention'] }, 1);
+  assert.equal(slide.arch.kvPerToken, slide.arch.kvPerTokenSliding);
+  assert.equal(parseConfig({ num_hidden_layers: 24, loop_config: { core_start: 6, core_end: 18, num_passes: 3 } }, 1).loop, 2);
+  assert.deepEqual(parseConfig(null, 1), {});
+});
+
+test('speed estimates land near published llama.cpp results', () => {
+  near(evalQuant(pc(64, 'RTX 4090'), dense8, q4, 8192).tps, 110);   // Llama 8B Q4 on a 4090: ~100-130
+  near(evalQuant(pc(64), dense8, q4, 8192).tps, 10);                 // dual-channel DDR5: ~8-11
+  const m1max = { ...pc(64), unified: true, ram: { total: 64 * GIB, bandwidth: 400 } };
+  near(evalQuant(m1max, { ...dense8, params: 7, active: 7 }, { ...q4, size: 3.83 }, 4096).tps, 61, 0.4); // M1 Max, 7B Q4_0: 61
+});
+
+test('low-power laptop chips use their sustained speed', () => {
+  // Measured with Ollama on an i5-1245U, LPDDR5-5200: gemma-4-E4B Q4_0 (5.15 GB) holds ~6.5 tokens/s
+  const u = pc(32, null, { cpu: { name: '12th Gen Intel Core i5-1245U' } });
+  u.ram.bandwidth = 83.2;
+  near(evalQuant(u, { ...dense8, params: 7.5, active: 7.5 }, { ...q4, size: 5.15 }, 8192).tps, 6.5, 0.15);
+});
+
+test('placement: GPU, then split, then CPU, then no', () => {
+  const big = { ...dense8, params: 70, active: 70 }, q = { ...q4, size: 42 };
+  assert.equal(evalQuant(pc(32, 'RTX 4090'), dense8, q4, 8192).where, 'GPU');
+  assert.equal(evalQuant(pc(64, 'RTX 4090'), big, q, 8192).where, 'GPU+CPU');
+  assert.equal(evalQuant(pc(64), big, q, 8192).where, 'CPU');
+  assert.equal(evalQuant(pc(16), big, q, 8192).fits, false);
+});
+
+test('a lookup table spills to SSD instead of blocking the model', () => {
+  const m = { ...dense8, params: 35, active: 3 }, q = { ...q4, size: 35.2, table: 11.5, files: 2 };
+  assert.equal(evalQuant(pc(32), m, q, 8192).ssd, true);
+  assert.equal(evalQuant(pc(64), m, q, 8192).ssd, false);
+});
+
+test('more memory never hurts, on every model in the snapshot', () => {
+  for (const m of snapshot.models) {
+    let fit = false;
+    for (const ram of [8, 16, 32, 64, 128, 512, 4096]) {
+      const b = bestQuant(pc(ram), m, 8192);
+      assert.ok(!fit || b.fits, `${m.name} stopped fitting at ${ram} GB`);
+      if (b.fits) { fit = true; assert.ok(b.tps > 0 && Number.isFinite(b.tps), m.name); assert.ok(b.need > 0); }
+    }
+    assert.ok(fit, `${m.name} never fits`);
+    assert.ok(m.active > 0 && m.active <= m.params, m.name);
+    assert.ok(logoFor(m.lab).art.length > 3, m.lab);
+  }
+});
+
+test('picks are distinct, runnable and fit on the disk', () => {
+  const hw = pc(32, null, { diskFree: 12 });
+  const p = picks(hw, analyse(hw, snapshot.models, 8192));
+  assert.equal(new Set(p.map(x => x.model.id)).size, p.length);
+  assert.ok(p.length && p.every(x => x.model.best.fits && diskOk(hw, x.model.best)));
+});
+
+test('what-if flags', () => {
+  assert.equal(override(pc(16), { gpu: 'RTX 4090' }).gpus[0].bandwidth, 1008);
+  assert.equal(override(pc(16, 'RTX 4090'), { gpu: 'none' }).gpus.length, 0);
+  assert.throws(() => override(pc(16), { gpu: 'Banana 3000' }), /--vram/);
+  assert.equal(clean('evil\x1b[2Jname'), 'evil[2Jname');
+});
+
+const cli = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
+const env = { ...process.env, XDG_CACHE_HOME: fileURLToPath(new URL('./no-such-cache', import.meta.url)) };
+test('CLI works offline and prints pure ASCII', () => {
+  const out = execFileSync(process.execPath, [cli, '--offline', '--no-color', '--ram', '32'], { encoding: 'utf8', env });
+  assert.match(out, /BEST PICKS/);
+  assert.ok(/^[\x0a\x20-\x7e]*$/.test(out), 'non-ASCII output');
+});
+test('CLI rejects bad input with a readable message', () => {
+  for (const a of [['--ram', 'lots'], ['--bogus'], ['zzzznotamodel']]) {
+    const r = spawnSync(process.execPath, [cli, '--offline', ...a], { encoding: 'utf8', env });
+    assert.equal(r.status, 1); assert.match(r.stderr, /Error:/); assert.doesNotMatch(r.stderr, /\n\s+at /);
+  }
+});
