@@ -9,11 +9,12 @@ const VERSION = 3;
 const cacheFile = () => path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'can-i-run-it', 'models.json');
 const snapshotFile = new URL('../data/snapshot.json', import.meta.url);
 
-async function get(url, tries = 3) {
+/** `wait` is how long one try may take. A stuck connection must not hold up the saved copy for long. */
+async function request(url, { wait = 10000, tries = 2, signal } = {}) {
   for (let i = 0; ; i++) {
     let r;
-    try { r = await fetch(HF + url, { signal: AbortSignal.timeout(15000), headers: { 'user-agent': 'can-i-run-it' } }); }
-    catch (e) { if (i + 1 >= tries) throw e; continue; }
+    try { r = await fetch(HF + url, { signal: AbortSignal.any([signal, AbortSignal.timeout(wait)]), headers: { 'user-agent': 'can-i-run-it' } }); }
+    catch (e) { if (i + 1 >= tries || signal.aborted) throw e; continue; }
     if (r.ok) return r.json();
     if (r.status !== 429 && r.status < 500) return null;      // gated or missing
     if (i + 1 >= tries) throw new Error(`Hugging Face answered ${r.status}`);
@@ -110,11 +111,18 @@ export function licenseOf(card, tags = []) {
 }
 
 const FIELDS = ['gguf', 'createdAt', 'downloads', 'pipeline_tag', 'baseModels', 'tags'].map(x => `&expand[]=${x}`).join('');
-const list = (author, sort, n) => get(`/api/models?author=${author}&filter=gguf&sort=${sort}&direction=-1&limit=${n}${FIELDS}`);
+const listUrl = (author, sort, n) => `/api/models?author=${author}&filter=gguf&sort=${sort}&direction=-1&limit=${n}${FIELDS}`;
 
-export async function fetchCatalog(onProgress = () => {}) {
+export async function fetchCatalog(onProgress, wait) {
+  const stop = new AbortController();
+  try { return await download(onProgress, wait, stop.signal); }
+  finally { stop.abort(); }                                   // one failure ends the rest, so quitting never waits for them
+}
+
+async function download(onProgress = () => {}, wait = 8000, signal) {
+  const get = (url, o) => request(url, { signal, ...o });
   onProgress('listing models');
-  const lists = await Promise.all([list('unsloth', 'createdAt', 100), list('unsloth', 'downloads', 100)]);
+  const lists = await Promise.all(['createdAt', 'downloads'].map(sort => get(listUrl('unsloth', sort, 100), { wait, tries: 1 })));
   const byFamily = new Map();
   for (const m of lists.flat().filter(Boolean)) {
     const base = m.baseModels?.models?.[0]?.id;
@@ -164,13 +172,13 @@ export async function fetchCatalog(onProgress = () => {}) {
 const read = f => { try { const d = JSON.parse(fs.readFileSync(f, 'utf8')); return d.version === VERSION ? d : null; } catch { return null; } };
 
 /** Cache, then network, then whatever older copy exists. */
-export async function loadCatalog({ refresh = false, offline = false, onProgress } = {}) {
+export async function loadCatalog({ refresh = false, offline = false, onProgress, wait } = {}) {
   const cached = read(cacheFile());
   if (cached && !refresh && Date.now() - Date.parse(cached.fetched) < TTL) return { ...cached, source: 'cache' };
   let error = null;
   if (!offline) {
     try {
-      const data = await fetchCatalog(onProgress);
+      const data = await fetchCatalog(onProgress, wait);
       try { fs.mkdirSync(path.dirname(cacheFile()), { recursive: true }); fs.writeFileSync(cacheFile(), JSON.stringify(data)); } catch { /* cache is optional */ }
       return { ...data, source: 'live' };
     } catch (e) { error = e.cause?.code || e.message; }
@@ -179,4 +187,10 @@ export async function loadCatalog({ refresh = false, offline = false, onProgress
   const old = [cached, snap].filter(Boolean).sort((a, b) => b.fetched.localeCompare(a.fetched))[0];
   if (!old) throw new Error(`Could not load the model list${error ? ` (${error})` : ''}.`);
   return { ...old, source: 'saved', error };
+}
+
+/** "9h ago", for a list that may be old. */
+export function ageOf(cat) {
+  const hours = Math.round((Date.now() - Date.parse(cat.fetched)) / 3600e3);
+  return hours < 1 ? 'just now' : hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)} days ago`;
 }

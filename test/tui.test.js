@@ -158,6 +158,13 @@ test('m measures, shows progress, keeps the selected model, and esc stops it', a
   await t.done;
 });
 
+test('says when it is using the saved list', async () => {
+  const t = start(120, 30, { saved: 'offline, model list from 9h ago' });
+  assert.match(await t.press('j'), /YOUR PC +offline, model list from 9h ago/);
+  await t.press('q');
+  await t.done;
+});
+
 test('links: safe ids only, and no opener over SSH or without a desktop', () => {
   assert.equal(pageUrl({ id: 'Qwen/Qwen3.5-9B' }), 'https://huggingface.co/Qwen/Qwen3.5-9B');
   assert.equal(pageUrl({ id: 'a/b&calc' }), null);

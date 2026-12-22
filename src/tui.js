@@ -105,7 +105,7 @@ function sideTitle(key, name, on, width, note = '') {
   return line(key, clip([span(`${on ? '>' : ' '} ${name} `, on ? { color: '#000000', backgroundColor: 'cyanBright' } : dim), span(' ' + (on ? '=' : '-').repeat(rest) + (note ? ` ${note}` : ''), on ? { color: 'cyanBright' } : dim)], width));
 }
 
-export function App({ hw: pcInfo, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl, measure = measureSpeed, keep = saveMeasured }) {
+export function App({ saved = '', hw: pcInfo, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl, measure = measureSpeed, keep = saveMeasured }) {
   const win = useWindowSize(), { exit } = useApp();
   const cols = Math.max(20, size?.columns ?? win.columns ?? 80), rows = Math.max(8, (size?.rows ?? win.rows ?? 24) - 1);
   const [tab, setTab] = useState(initialQuery ? 1 : 0);
@@ -236,9 +236,9 @@ export function App({ hw: pcInfo, models: raw, ctx, initialQuery = '', initialOp
 
   // 1. The PC: five lines when there is height for them, otherwise one.
   const facts = profile(hw, { clean, mem }), title = hw.simulated ? 'WHAT-IF PC' : 'YOUR PC';
-  const short = `${mem(hw.ram.total)} RAM, ${hw.gpus.length ? `${facts[2][1]} ${facts[3][1]}` : 'no graphics card'}, ${facts[0][1]}`;
+  const short = `${saved ? 'offline, ' : ''}${mem(hw.ram.total)} RAM, ${hw.gpus.length ? `${facts[2][1]} ${facts[3][1]}` : 'no graphics card'}, ${facts[0][1]}`;
   const listTitle = wide ? [sideTitle('lt', 'MODELS', !onRight, inner)] : [];
-  const pc = full ? [line('pc', [span(title, { bold: true, color: 'cyanBright' })]), ...facts.map(([k, v]) => line(k, [span(fit(k, 6), dim), span(fit(v, inner - 6))])), ...(wide ? listTitle : [line('gap', [span(' ')])])]
+  const pc = full ? [line('pc', clip([span(title, { bold: true, color: 'cyanBright' }), span(saved && `   ${saved}`, { color: 'yellowBright' })], inner)), ...facts.map(([k, v]) => line(k, [span(fit(k, 6), dim), span(fit(v, inner - 6))])), ...(wide ? listTitle : [line('gap', [span(' ')])])]
     : roomy ? [line('pc', clip([span(title + ' ', { bold: true, color: 'cyanBright' }), span(fit(short, inner - title.length - 1), dim)], inner)), ...listTitle] : [];
 
   // 2. The models.

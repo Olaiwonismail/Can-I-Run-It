@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import fs from 'node:fs';
 import { detect, override } from '../src/hardware.js';
-import { loadCatalog } from '../src/catalog.js';
+import { ageOf, loadCatalog } from '../src/catalog.js';
 import { analyse, evalQuant } from '../src/estimate.js';
 import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from '../src/recommend.js';
 import { pageUrl } from '../src/open.js';
@@ -112,7 +112,7 @@ async function main() {
     // The published package carries a bundled copy instead of the source.
     const source = new URL('../src/tui.js', import.meta.url);
     const { runTui } = await import(fs.existsSync(source) ? source : new URL('../dist/tui.js', import.meta.url));
-    await runTui({ hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
+    await runTui({ saved: cat.source === 'saved' ? `offline, model list from ${ageOf(cat)}` : '', hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
     return;
   }
   if (tested) tell(r.green(`  Measured ${r.speed(tested.tps)} tokens/s with ${r.clean(tested.name)}.${tested.factor ? ' Speeds below are adjusted to it.' : ''}\n`));
@@ -204,9 +204,8 @@ function showDetail(hw, m, ctx) {
 }
 
 function showFooter(cat) {
-  const age = Math.round((Date.now() - Date.parse(cat.fetched)) / 3600e3);
-  const when = age < 1 ? 'just now' : age < 48 ? `${age}h ago` : `${Math.round(age / 24)} days ago`;
-  if (cat.source === 'saved') tell(r.yellow(`  Offline: using a model list saved ${when}.`));
+  const when = ageOf(cat);
+  if (cat.source === 'saved') tell(r.yellow(`  ${cat.error ? 'Could not reach Hugging Face' : 'Offline'}: using the model list saved ${when}.`));
   tell(r.dim(`  Speeds are for short chats. "Speed source" in a model's details says how sure each one is. Model list: Hugging Face, ${when}.`));
   tell(r.dim('  Details: npx can-i-run-it-ai <model>   Filters and options: npx can-i-run-it-ai --help'));
   say();
