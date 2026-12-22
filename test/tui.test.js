@@ -93,7 +93,7 @@ test('filters: change, show what is active, clear', async () => {
 test('right and left switch between the list and the details', async () => {
   const t = start(120, 24);
   await t.press('g');
-  const name = () => t.stdout.last.split('\n').find(l => l.startsWith('> ')).slice(0, 30), before = name();
+  const name = () => t.stdout.last.split('\n').find(l => /^> +\d/.test(l)).slice(0, 30), before = name();
   assert.match(t.stdout.last, /Compatibility/);
   await t.press('\x1b[C', ...Array(12).fill('\x1b[B'));
   assert.equal(name(), before);                               // the list stayed put

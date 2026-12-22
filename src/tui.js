@@ -250,7 +250,7 @@ export function App({ hw, models: raw, ctx, initialQuery = '', initialOpen = fal
     ...(roomy ? [line('status', clip(status, inner)), line('h', [span(heading, dim)])] : []), ...body);
   // 3. Details of the selected model, always visible when there is room.
   const right = wide && h(Box, { flexDirection: 'column', width: paneW + 3, height: bodyH + 1, borderStyle: 'classic', borderColor: onRight ? 'cyanBright' : 'gray', borderTop: false, borderBottom: false, borderRight: false, paddingLeft: 2 },
-    sideTitle('rt', 'DETAILS', onRight, paneW, !maxScroll ? '' : top >= maxScroll ? 'end' : `${Math.round((top / maxScroll) * 100)}%, more below`),
+    sideTitle('rt', 'DETAILS', onRight, paneW, !maxScroll ? '' : top >= maxScroll ? 'end' : top ? `${Math.round((top / maxScroll) * 100)}%, more below` : 'more below'),
     ...lines.slice(top, top + bodyH).map((l, i) => line(i, l.length ? l : [span(' ')])));
   return h(Box, { flexDirection: 'column', height: rows, width: cols },
     h(Box, { flexGrow: 1 }, left, right),
