@@ -60,7 +60,15 @@ const BENCH = {
   'm3': 21.3, 'm3 pro': 30.6, 'm3 max': 56.6, 'm3 ultra': 88.4, 'm4': 24.1, 'm4 pro': 49.6, 'm4 max': 70,
   'm5': 31.9, 'm5 pro': 66.3, 'm5 max': 120, 'm5 ultra': 179, 'm6': 35.7,
 };
-const benchOf = key => (BENCH[key] ? { chip: key.replace(/\b(rtx|gtx|rx|ti|xtx|xt|gre|h|a|b|v|t|p|m)(?=\d|\b)/g, x => x.toUpperCase()).replace(/\b(pro|max|ultra|super|ada|laptop|tesla|arc)\b/g, x => x[0].toUpperCase() + x.slice(1)).replace(/ TI\b/, ' Ti'), tps: BENCH[key] } : null);
+/** 'rtx 4060 ti' as people write it: "RTX 4060 Ti". */
+export const chipName = key => key.replace(/\b(rtx|gtx|rx|ti|xtx|xt|gre|h|a|b|v|t|p|m)(?=\d|\b)/g, x => x.toUpperCase()).replace(/\b(pro|max|ultra|super|ada|laptop|tesla|arc)\b/g, x => x[0].toUpperCase() + x.slice(1)).replace(/ TI\b/, ' Ti');
+const benchOf = key => (BENCH[key] ? { chip: chipName(key), tps: BENCH[key] } : null);
+/** Every chip in the tables that people have at home, as [group, keys]. */
+export const listChips = () => {
+  const all = Object.keys(TABLE), pro = /ada$|^rtx (pro|a\d)/, laptop = /laptop$/;
+  return [['NVIDIA', all.filter(k => /^(rtx|gtx)/.test(k) && !pro.test(k) && !laptop.test(k))], ['NVIDIA laptop', all.filter(k => laptop.test(k))], ['NVIDIA workstation', all.filter(k => pro.test(k))],
+    ['AMD', all.filter(k => /^rx/.test(k))], ['Intel', all.filter(k => /^arc/.test(k))], ['Mac', Object.keys(APPLE)]];
+};
 
 const norm = s => ` ${String(s).toLowerCase().replace(/\((r|tm)\)/g, ' ').replace(/(rtx|gtx|rx)(?=\d)/g, '$1 ')
   .replace(/(\d)(ti|xtx|xt)\b/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ').trim()} `;
@@ -83,7 +91,7 @@ export function lookupApple(chip) {
   const keyFor = n => `${m[1]}${n}${m[3] ? ` ${m[3]}` : ''}`;
   let n = +m[2];
   while (n > 0 && !APPLE[keyFor(n)]) n--;
-  return n ? { bandwidth: APPLE[keyFor(n)], bench: n === +m[2] ? benchOf(keyFor(n)) : null, guessed: n !== +m[2] } : null;
+  return n ? { key: keyFor(n), bandwidth: APPLE[keyFor(n)], bench: n === +m[2] ? benchOf(keyFor(n)) : null, guessed: n !== +m[2] } : null;
 }
 
 /** GPUs with no memory of their own: they borrow system RAM. */

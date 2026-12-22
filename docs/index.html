@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>spec2model: which AI models fit your PC?</title>
+<meta name="description" content="A free command that reads your hardware and tells you which of the newest open AI models will run on it, how fast, and which file to download.">
+<meta property="og:title" content="Which AI models fit your PC?">
+<meta property="og:description" content="Run npx spec2model to find out which open AI models your hardware can handle, and how fast.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0f1417">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&family=Onest:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div>
+  <header class="wrap top">
+    <a class="name" href="#main" aria-label="spec2model, top of page">spec2model</a>
+    <nav aria-label="Main">
+      <a href="#output">What you see</a>
+      <a href="#commands">Commands</a>
+      <a href="https://github.com/Olaiwonismail/Can-I-Run-It">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="main">
+  <div>
+    <section class="wrap hero">
+      <h1>Which AI models <span class="slab">fit</span> your PC?</h1>
+      <div class="start">
+        <p>spec2model reads your hardware, checks it against the newest open models, and tells you which ones will run, how fast, and which file to download.</p>
+        <div class="command">
+          <code>npx spec2model</code>
+          <button type="button" data-copy="npx spec2model">Copy</button>
+        </div>
+        <p class="small">Free, for Windows, macOS and Linux. Needs <a href="https://nodejs.org">Node 22</a> or newer.</p>
+      </div>
+    </section>
+
+    <section class="wrap try" aria-labelledby="try">
+      <div class="pick">
+        <div class="seen">
+          <h2 id="try">What fits this PC</h2>
+          <p id="seen" aria-live="polite">Pick your memory and graphics card.</p>
+        </div>
+        <fieldset id="ram"><legend>Memory (RAM)</legend><div class="options"></div></fieldset>
+        <div class="field">
+          <label for="gpu">Graphics card or Mac chip</label>
+          <select id="gpu"><option value="none">No separate card</option></select>
+        </div>
+        <button type="button" class="quiet" id="mine" hidden>Back to this PC</button>
+      </div>
+
+      <div class="boards" id="boards" aria-hidden="true"></div>
+      <div class="reading">
+        <p class="says" id="says" aria-live="polite"></p>
+        <ul class="key" aria-hidden="true">
+          <li><i class="k-model"></i>the model</li>
+          <li><i class="k-keep"></i>kept for your system</li>
+          <li><i class="k-free"></i>free</li>
+        </ul>
+      </div>
+
+      <fieldset class="models">
+        <legend id="count"></legend>
+        <div class="heads" aria-hidden="true"><span>Model</span><span>Memory</span><span>Tokens a second</span><span>Fit</span></div>
+        <div id="list"></div>
+      </fieldset>
+      <p class="small assume">A browser can’t see your memory speed, a second graphics chip, or whether your laptop slows down when hot, so thin laptops can be up to twice as slow as shown here. The command checks those and gets the latest models. This list is from <span id="date"></span>.</p>
+      <noscript><p>This part needs JavaScript. The command above doesn’t.</p></noscript>
+    </section>
+  </div>
+
+<div class="soft">
+<section class="output" id="output" aria-labelledby="output-title">
+  <div class="wrap">
+    <div class="intro">
+      <h2 id="output-title">What you see when you run it</h2>
+      <p>A list of models that fit, and everything about the one you pick. A small window shows one at a time. Add <code>--plain</code> for a printed report instead.</p>
+    </div>
+    <pre class="screen wide" role="img" aria-label="The spec2model terminal view on an example PC: ten recommended models on the left, and the first one's fit, speed, memory load and file size on the right."></pre>
+    <pre class="screen narrow" role="img" aria-label="The spec2model details screen in a narrow terminal window, showing a model's fit, speed, memory load and file size."></pre>
+    <div class="notes">
+      <div class="lead">
+        <h3>A rating you can act on</h3>
+        <p>Excellent writes 15 or more tokens a second. Good writes 6 or more, about as fast as you read. Limited is slower than that, or had to be squeezed hard to fit.</p>
+      </div>
+      <div>
+        <h3>What it does to your PC</h3>
+        <p>See how much memory is left for your other apps, and whether the processor will be busy while the model answers.</p>
+      </div>
+      <div>
+        <h3>The right file</h3>
+        <p>Every version is listed with its size, quality and speed, so you find out before a 40 GB download that it won’t load.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="trust" aria-labelledby="trust">
+  <div class="wrap split">
+    <h2 id="trust">How far to trust the speeds</h2>
+    <div class="prose">
+      <p>They are estimates, usually within about 30% for short chats. For around 80 graphics cards and Apple chips they are scaled from published <a href="https://github.com/ggml-org/llama.cpp/discussions/15013">llama.cpp benchmarks</a>. For everything else they come from your memory speed, and the tool says which one it used.</p>
+      <p>For real numbers, press <kbd>m</kbd>. If you have <a href="https://ollama.com">Ollama</a> and one downloaded model, it times that model on your PC for up to two minutes and corrects the rest.</p>
+      <p>It doesn’t judge how good a model’s answers are. That part is up to you.</p>
+    </div>
+  </div>
+</section>
+
+<section class="commands" id="commands" aria-labelledby="commands-title">
+  <div class="wrap split">
+    <div>
+      <h2 id="commands-title">Ask it something narrower</h2>
+      <p>To keep it on your PC, run <code>npm install -g spec2model</code>. After that, <code>spec2model</code> is enough.</p>
+    </div>
+    <table>
+      <thead><tr><th scope="col">Command</th><th scope="col">Answers</th></tr></thead>
+      <tbody>
+        <tr><td><code>npx spec2model qwen</code></td><td>Which Qwen models can I run?</td></tr>
+        <tr><td><code>npx spec2model --task coding</code></td><td>What should I use for code?</td></tr>
+        <tr><td><code>npx spec2model --gpu "RTX 4090" <span class="nb">--ram 64</span></code></td><td>What if I bought that PC?</td></tr>
+        <tr><td><code>npx spec2model --license open</code></td><td>Which ones have an open-source license?</td></tr>
+        <tr><td><code>npx spec2model --json</code></td><td>The same results, for scripts</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</div>
+
+<section class="end" aria-labelledby="end">
+  <div class="wrap split">
+    <h2 id="end">Your specs stay on your PC</h2>
+    <div class="prose">
+      <p>The command downloads a list of models from Hugging Face, never the models themselves, and sends nothing about your hardware. It also works offline. This page checks your hardware inside your browser and doesn’t send that anywhere either.</p>
+      <div class="command">
+        <code>npx spec2model</code>
+        <button type="button" data-copy="npx spec2model">Copy</button>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<div>
+  <footer class="wrap">
+    <p>spec2model is free under the MIT license.</p>
+    <p><a href="https://github.com/Olaiwonismail/Can-I-Run-It">Source on GitHub</a></p>
+  </footer>
+</div>
+
+<p class="hidden" role="status" id="copied"></p>
+<script src="page.js"></script>
+</body>
+</html>

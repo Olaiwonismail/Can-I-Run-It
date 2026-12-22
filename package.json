@@ -23,7 +23,8 @@
     "snapshot": "node src/build-snapshot.js",
     "prepublishOnly": "npm run snapshot && npm test",
     "build": "node build.js",
-    "prepack": "node build.js"
+    "prepack": "node build.js",
+    "page": "node page/build.mjs"
   },
   "keywords": [
     "llm",
