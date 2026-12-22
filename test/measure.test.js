@@ -8,7 +8,7 @@ import { evalQuant } from '../src/estimate.js';
 import { makeGpu, GIB } from '../src/hardware.js';
 import { describe } from '../src/recommend.js';
 
-process.env.XDG_CACHE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'can-i-run-it-test-'));
+process.env.XDG_CACHE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'spec2model-test-'));
 test.after(() => fs.rmSync(process.env.XDG_CACHE_HOME, { recursive: true, force: true }));
 
 const pc = gpu => ({ platform: 'linux', unified: false, cpu: { name: 'Test CPU' }, ram: { total: 32 * GIB, free: 20, bandwidth: 80 }, gpus: gpu ? [makeGpu(gpu)] : [], integrated: [] });

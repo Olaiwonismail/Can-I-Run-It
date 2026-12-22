@@ -1,10 +1,10 @@
 {
-  "name": "can-i-run-it-ai",
+  "name": "spec2model",
   "version": "0.1.0",
   "description": "Checks your PC and tells you which of the latest open-source AI models it can run, how fast, and at what quality.",
   "type": "module",
   "bin": {
-    "can-i-run-it": "bin/cli.js"
+    "spec2model": "bin/cli.js"
   },
   "files": [
     "bin",
@@ -34,6 +34,7 @@
     "ollama",
     "gpu",
     "vram",
+    "can-i-run-it",
     "hardware",
     "cli"
   ],

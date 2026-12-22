@@ -7,7 +7,7 @@ import path from 'node:path';
 import { evalQuant } from './estimate.js';
 
 const HOST = 'http://127.0.0.1:11434';
-const file = () => path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'can-i-run-it', 'measured.json');
+const file = () => path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'spec2model', 'measured.json');
 /** A result only counts for the hardware it was taken on. */
 const keyOf = hw => [hw.cpu?.name, Math.round(hw.ram.total), hw.ram.bandwidth, ...hw.gpus.map(g => g.name)].join('|');
 const sane = r => r && r.factor > 0.2 && r.factor < 4;

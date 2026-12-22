@@ -50,7 +50,7 @@ test('RAM modules are read from udev without root', () => {
 });
 
 test('RAM speed is timed when it is not reported', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ciri-ram-')), old = process.env.XDG_CACHE_HOME;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spec2model-ram-')), old = process.env.XDG_CACHE_HOME;
   process.env.XDG_CACHE_HOME = dir;
   try {
     const quiet = async () => true, hw = { cpu: { name: 'Test CPU' }, ram: { total: 34 } };

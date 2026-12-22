@@ -1,6 +1,6 @@
 """Runs the installed command and checks what it says about this computer.
 
-Usage: python3 check-mac.py path/to/can-i-run-it
+Usage: python3 check-mac.py path/to/spec2model
 """
 import fcntl, json, os, platform, pty, re, select, signal, struct, subprocess, sys, termios, time
 

@@ -32,7 +32,7 @@ jobs:
           npm pack --pack-destination "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/user" && cd "$RUNNER_TEMP/user"
           echo '{"private":true}' > package.json
-          npm install --no-audit --no-fund "$RUNNER_TEMP"/can-i-run-it-ai-*.tgz
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/spec2model-*.tgz
       - name: What this Mac reports
         if: ${{ !cancelled() }}
         run: |
@@ -40,4 +40,4 @@ jobs:
           system_profiler SPMemoryDataType SPDisplaysDataType
       - name: Run it
         if: ${{ !cancelled() }}
-        run: python3 .github/check-mac.py "$RUNNER_TEMP/user/node_modules/.bin/can-i-run-it"
+        run: python3 .github/check-mac.py "$RUNNER_TEMP/user/node_modules/.bin/spec2model"

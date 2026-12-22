@@ -149,9 +149,10 @@ export function table(cols, rows) {
 }
 
 const BANNER = String.raw`
-                        _                            _  _       ___
-  ___   __ _  _ __     (_)    _ __  _   _  _ __     (_)| |_    |__ \
- / __| / _' || '_ \    | |   | '__|| | | || '_ \    | || __|     / /
-| (__ | (_| || | | |   | |   | |   | |_| || | | |   | || |_     |_|
- \___| \__,_||_| |_|   |_|   |_|    \__,_||_| |_|   |_| \__|    (_)`;
-export const banner = () => (termWidth() < 72 ? bold(cyan('CAN I RUN IT?')) : BANNER.split('\n').slice(1).map((l, i) => hex(['#22d3ee', '#38bdf8', '#60a5fa', '#818cf8', '#a78bfa'][i], l)).join('\n'));
+                             ____                            _          _
+ ___   _ __     ___    ___  |___ \   _ __ ___     ___     __| |   ___  | |
+/ __| | '_ \   / _ \  / __|   __) | | '_ ' _ \   / _ \   / _' |  / _ \ | |
+\__ \ | |_) | |  __/ | (__   / __/  | | | | | | | (_) | | (_| | |  __/ | |
+|___/ | .__/   \___|  \___| |_____| |_| |_| |_|  \___/   \__,_|  \___| |_|
+      |_|`;
+export const banner = () => `${termWidth() < 76 ? bold(cyan('SPEC2MODEL')) : BANNER.split('\n').slice(1).map((l, i) => hex(['#22d3ee', '#38bdf8', '#60a5fa', '#818cf8', '#a78bfa', '#a78bfa'][i], l)).join('\n')}\n${bold('Can I run it?')} ${dim('The AI models this PC can handle.')}`;

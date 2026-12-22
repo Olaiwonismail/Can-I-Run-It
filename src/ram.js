@@ -71,7 +71,7 @@ async function isQuiet() {
 /** Approximate RAM speed in GB/s, or null. Kept between runs so that estimates
  *  don't shift and a saved speed test stays valid. */
 export async function approximateRam(hw, { refresh, read = readSpeed, quiet = isQuiet } = {}) {
-  const file = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'can-i-run-it', 'ram.json');
+  const file = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'spec2model', 'ram.json');
   const key = `${hw.cpu.name}|${Math.round(hw.ram.total)}`;
   let old = 0;
   try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d.key === key && d.bandwidth > 3) old = d.bandwidth; } catch { /* first run */ }

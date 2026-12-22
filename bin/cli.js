@@ -10,13 +10,13 @@ import { fallback, loadMeasured, measureSpeed, saveMeasured } from '../src/measu
 import * as r from '../src/render.js';
 
 const HELP = `
-Usage: npx can-i-run-it-ai [model] [options]
+Usage: npx spec2model [model] [options]
 
 In a terminal this opens an interactive view. Piped output, or --plain, prints a report.
 
-  npx can-i-run-it-ai              check this PC against the latest open models
-  npx can-i-run-it-ai qwen         only models matching "qwen"
-  npx can-i-run-it-ai qwen3.5-9b   full details for one model
+  npx spec2model              check this PC against the latest open models
+  npx spec2model qwen         only models matching "qwen"
+  npx spec2model qwen3.5-9b   full details for one model
 
 Filters:
   --task <use>     general, coding, reasoning, images, agents or medical
@@ -215,7 +215,7 @@ function showFooter(cat) {
   const when = ageOf(cat);
   if (cat.source === 'saved') tell(r.yellow(`  ${cat.error ? 'Could not reach Hugging Face' : 'Offline'}: using the model list saved ${when}.`));
   tell(r.dim(`  Speeds are for short chats. "Speed source" in a model's details says how sure each one is. Model list: Hugging Face, ${when}.`));
-  tell(r.dim('  Details: npx can-i-run-it-ai <model>   Filters and options: npx can-i-run-it-ai --help'));
+  tell(r.dim('  Details: npx spec2model <model>   Filters and options: npx spec2model --help'));
   say();
 }
 

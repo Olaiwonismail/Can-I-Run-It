@@ -7,7 +7,7 @@ import { loadCatalog } from '../src/catalog.js';
 
 const real = globalThis.fetch;
 const shipped = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
-test.beforeEach(() => { process.env.XDG_CACHE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'can-i-run-it-test-')); });
+test.beforeEach(() => { process.env.XDG_CACHE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'spec2model-test-')); });
 test.afterEach(() => { globalThis.fetch = real; fs.rmSync(process.env.XDG_CACHE_HOME, { recursive: true, force: true }); });
 
 const refused = async () => { throw new TypeError('fetch failed'); };
@@ -29,7 +29,7 @@ test('a new install with no internet uses the list that came with it', async () 
 test('each online run saves its list, and the next offline run uses it', async () => {
   globalThis.fetch = online;
   assert.equal((await loadCatalog()).source, 'live');
-  const file = path.join(process.env.XDG_CACHE_HOME, 'can-i-run-it', 'models.json'), kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const file = path.join(process.env.XDG_CACHE_HOME, 'spec2model', 'models.json'), kept = JSON.parse(fs.readFileSync(file, 'utf8'));
   globalThis.fetch = refused;
   const later = await loadCatalog({ refresh: true });
   assert.equal(later.source, 'saved');

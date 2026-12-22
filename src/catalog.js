@@ -6,14 +6,14 @@ import { usesOf } from './recommend.js';
 const HF = 'https://huggingface.co';
 const TTL = 12 * 3600e3;
 const VERSION = 3;
-const cacheFile = () => path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'can-i-run-it', 'models.json');
+const cacheFile = () => path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'spec2model', 'models.json');
 const snapshotFile = new URL('../data/snapshot.json', import.meta.url);
 
 /** `wait` is how long one try may take. A stuck connection must not hold up the saved copy for long. */
 async function request(url, { wait = 10000, tries = 2, signal } = {}) {
   for (let i = 0; ; i++) {
     let r;
-    try { r = await fetch(HF + url, { signal: AbortSignal.any([signal, AbortSignal.timeout(wait)]), headers: { 'user-agent': 'can-i-run-it' } }); }
+    try { r = await fetch(HF + url, { signal: AbortSignal.any([signal, AbortSignal.timeout(wait)]), headers: { 'user-agent': 'spec2model' } }); }
     catch (e) { if (i + 1 >= tries || signal.aborted) throw e; continue; }
     if (r.ok) return r.json();
     if (r.status !== 429 && r.status < 500) return null;      // gated or missing
