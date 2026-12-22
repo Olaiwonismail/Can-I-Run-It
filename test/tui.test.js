@@ -216,3 +216,13 @@ test('details: ratings stand out, points are separate, long lines stay readable'
   assert.ok(text.slice(text.indexOf('Versions:')).every(l => l.length <= 58));
   assert.ok(text.indexOf('Versions:') > text.indexOf('While it runs:'));
 });
+
+test('spare height becomes space between the parts, then between the models', async () => {
+  const gaps = s => { const l = s.split('\n'), at = l.findIndex(x => /^> +1 /.test(x)); return { list: !l[at + 1].slice(0, 45).trim(), heading: !l[at - 2].slice(0, 45).trim() }; };
+  const t = start(108, 23);
+  assert.deepEqual(gaps(await t.resize(108, 24)), { list: false, heading: false });
+  assert.deepEqual(gaps(await t.resize(108, 30)), { list: false, heading: true });
+  assert.deepEqual(gaps(await t.resize(108, 60)), { list: true, heading: true });
+  await t.press('q');
+  await t.done;
+});

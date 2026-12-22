@@ -197,8 +197,10 @@ export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, i
   const inner = wide ? listW - 1 : listW;
   const paneW = wide ? cols - listW - 4 : cols;
   const full = rows >= 22, roomy = rows >= 14;                // whole PC profile; column headings
-  const listH = Math.max(1, rows - (full ? 11 : wide ? 6 : roomy ? 5 : 2));
-  const bodyH = rows - 2;                                     // under a title, above the keys
+  const airy = rows >= 25, blank = key => (airy ? [line(key, [span(' ')])] : []);   // blank lines around the parts, once all ten models still fit
+  const listH = Math.max(1, rows - (full ? 11 : wide ? 6 : roomy ? 5 : 2) - (airy ? (wide ? 4 : 2) : 0));
+  const spread = tab === 0 && mode === 'list' && list.length * 2 - 1 <= listH;   // taller still: a blank line between models
+  const bodyH = rows - (airy ? 4 : 2);                        // under a title, above the keys
   const lines = current && (wide || open) ? detailLines(hw, current, ctx, paneW) : [];
   const helped = help == null ? [] : helpLines(cols - 1), helpMax = Math.max(0, helped.length - bodyH), helpTop = Math.min(help ?? 0, helpMax);
   const onRight = wide && inDetails && mode === 'list' && !!current;
@@ -297,23 +299,23 @@ export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, i
 
   if (help != null) {
     return h(Box, { flexDirection: 'column', height: rows, width: cols },
-      line('t', clip([span('HELP', { bold: true, color: 'cyanBright' }), span(helpMax ? `   ${place(helpTop, helpMax)}` : '', dim)], cols)),
+      line('t', clip([span('HELP', { bold: true, color: 'cyanBright' }), span(helpMax ? `   ${place(helpTop, helpMax)}` : '', dim)], cols)), ...blank('a'),
       h(Box, { flexDirection: 'column', height: bodyH }, ...helped.slice(helpTop, helpTop + bodyH).map((l, i) => line(i, l.length ? l : [span(' ')]))),
-      footer);
+      ...blank('z'), footer);
   }
   if (open && !wide && current) {
     const more = maxScroll ? `   ${place(top, maxScroll)}` : '';
     return h(Box, { flexDirection: 'column', height: rows, width: cols },
-      line('t', [span(fit(`< model ${at + 1} of ${list.length}${more}`, cols), dim)]),
+      line('t', [span(fit(`< model ${at + 1} of ${list.length}${more}`, cols), dim)]), ...blank('a'),
       h(Box, { flexDirection: 'column', height: bodyH }, ...lines.slice(top, top + bodyH).map((l, i) => line(i, l.length ? l : [span(' ')]))),
-      footer);
+      ...blank('z'), footer);
   }
 
   // 1. The PC: five lines when there is height for them, otherwise one.
   const facts = profile(hw, { clean, mem }), title = hw.simulated ? 'WHAT-IF PC' : 'YOUR PC';
   const short = `${saved ? 'offline, ' : ''}${mem(hw.ram.total)} RAM, ${hw.gpus.length ? `${facts[2][1]} ${facts[3][1]}` : 'no graphics card'}, ${facts[0][1]}`;
   const listTitle = wide ? [sideTitle('lt', 'MODELS', !onRight, inner)] : [];
-  const pc = full ? [line('pc', clip([span(title, { bold: true, color: 'cyanBright' }), span(saved && `   ${saved}`, { color: 'yellowBright' })], inner)), ...facts.map(([k, v]) => line(k, [span(fit(k, 6), dim), span(fit(v, inner - 6))])), ...(wide ? listTitle : [line('gap', [span(' ')])])]
+  const pc = full ? [line('pc', clip([span(title, { bold: true, color: 'cyanBright' }), span(saved && `   ${saved}`, { color: 'yellowBright' })], inner)), ...facts.map(([k, v]) => line(k, [span(fit(k, 6), dim), span(fit(v, inner - 6))])), ...(wide ? [...blank('gap'), ...listTitle, ...blank('under')] : [line('gap', [span(' ')])])]
     : roomy ? [line('pc', clip([span(title + ' ', { bold: true, color: 'cyanBright' }), span(fit(short, inner - title.length - 1), dim)], inner)), ...listTitle] : [];
 
   // 2. The models.
@@ -331,20 +333,20 @@ export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, i
   const body = mode === 'filters' ? FILTERS.map((f, i) => {
     const v = filters[f.key] || 'Any', on = i === filterRow, note = f.notes?.[v];
     return line(f.key, clip([span(`${on ? '>' : ' '} ${fit(f.label, 8)}`, on ? { bold: true } : dim), span(`${on ? '<' : ' '} ${v} ${on ? '>' : ' '}`, v === 'Any' ? { bold: on } : { color: 'cyanBright', bold: true }), span(note ? ` ${note}` : '', dim)], inner));
-  }) : list.length ? list.slice(first, first + listH).map((m, i) => {
+  }) : list.length ? list.slice(first, first + listH).flatMap((m, i) => {
     const r = rowText(m, inner, tab === 0 ? first + i + 1 : 0), on = first + i === at;
-    return line(m.id, [span(`${on ? '>' : ' '} ${r.name}`, on ? { ...sel, bold: true } : m.best.fits ? {} : dim), span('  ', on ? sel : {}), ...r.cells.map(c => span(c.t, { ...(m.best.fits ? {} : dim), ...(on ? sel : {}), ...(c.rated && !(on && sel.inverse) ? { color: COLOR[m.fit] } : {}) }))]);
+    return [...(spread && i ? [line(`${m.id} gap`, [span(' ')])] : []), line(m.id, [span(`${on ? '>' : ' '} ${r.name}`, on ? { ...sel, bold: true } : m.best.fits ? {} : dim), span('  ', on ? sel : {}), ...r.cells.map(c => span(c.t, { ...(m.best.fits ? {} : dim), ...(on ? sel : {}), ...(c.rated && !(on && sel.inverse) ? { color: COLOR[m.fit] } : {}) }))])];
   }) : [line('none', [span(fit(active.length ? '  Nothing matches. Press x to clear.' : query ? '  Nothing matches. Press esc to clear.' : '  Nothing fits this PC. See all with tab.', inner), { color: 'yellowBright' })])];
 
   const heading = mode === 'filters' ? fit('  FILTER THE LIST', inner) : headText(inner, tab === 0);
   const left = h(Box, { flexDirection: 'column', width: listW, flexShrink: 0 }, ...pc, line('tabs', clip(tabs, inner)),
-    ...(roomy ? [line('status', clip(status, inner)), line('h', [span(heading, dim)])] : []), ...body);
+    ...(roomy ? [line('status', clip(status, inner)), ...blank('over'), line('h', [span(heading, dim)])] : []), ...body);
   // 3. Details of the selected model, always visible when there is room.
-  const right = wide && h(Box, { flexDirection: 'column', width: paneW + 4, height: bodyH + 1, borderStyle: 'classic', borderColor: onRight ? 'cyanBright' : 'gray', borderTop: false, borderBottom: false, borderRight: false, paddingLeft: 2 },
-    sideTitle('rt', 'DETAILS', onRight, paneW, place(top, maxScroll)),
+  const right = wide && h(Box, { flexDirection: 'column', width: paneW + 4, height: rows - (airy ? 2 : 1), borderStyle: 'classic', borderColor: onRight ? 'cyanBright' : 'gray', borderTop: false, borderBottom: false, borderRight: false, paddingLeft: 2 },
+    sideTitle('rt', 'DETAILS', onRight, paneW, place(top, maxScroll)), ...blank('a'),
     ...lines.slice(top, top + bodyH).map((l, i) => line(i, l.length ? l : [span(' ')])));
   return h(Box, { flexDirection: 'column', height: rows, width: cols },
-    h(Box, { flexGrow: 1 }, left, right),
+    h(Box, { flexGrow: 1 }, left, right), ...blank('z'),
     !roomy && (mode === 'typing' || (mode === 'list' && (chosen || (query && tab === 1)))) ? line('status', clip(status, cols)) : footer);
 }
 

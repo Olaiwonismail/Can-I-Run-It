@@ -15,7 +15,7 @@ const all = analyse(hw, models, 8192);
 export const checkSizes = fine => test(`every screen size fits: nothing wider or taller than the window (${fine ? 'fine' : 'ASCII'} logos)`, () => {
   setFineLogos(fine);
   const allowed = fine ? /^[\x20-\x7e\u2800-\u28ff]*$/ : /^[\x20-\x7e]*$/;
-  for (const columns of [20, 30, 40, 60, 80, 97, 98, 120, 200]) for (const rows of [8, 12, 14, 22, 24, 50]) for (const initialOpen of [false, true]) {
+  for (const columns of [20, 30, 40, 60, 80, 97, 98, 120, 200]) for (const rows of [8, 12, 14, 22, 24, 26, 34, 35, 50]) for (const initialOpen of [false, true]) {
     const out = renderToString(h(App, { hw, models: all, ctx: 8192, size: { columns, rows }, initialOpen }), { columns }).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').split('\n');
     const at = `${columns}x${rows} open=${initialOpen}`;
     assert.ok(out.length <= rows, `${at}: ${out.length} lines`);
