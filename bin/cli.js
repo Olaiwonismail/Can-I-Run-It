@@ -7,6 +7,7 @@ import { analyse, evalQuant } from '../src/estimate.js';
 import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from '../src/recommend.js';
 import { pageUrl } from '../src/open.js';
 import { fallback, loadMeasured, measureSpeed, saveMeasured } from '../src/measure.js';
+import { makeRank, standing } from '../src/rank.js';
 import * as r from '../src/render.js';
 
 const HELP = `
@@ -98,6 +99,8 @@ async function main() {
   if (process.stderr.isTTY && !o.json) process.stderr.write('\r\x1b[2K');
 
   const rated = rate(hw, analyse(hw, cat.models, ctx)).map(m => ({ ...m, low: nowOf(hw, m.best).short }));
+  let rank = null;
+  try { rank = makeRank(JSON.parse(fs.readFileSync(new URL('../data/survey.json', import.meta.url), 'utf8')))(hw); } catch { /* a missing ranking is no reason to stop */ }
   if (untested && !interactive) process.stderr.write(`  ${untested}\n\n`);
   let results = rated;
   const query = args.positionals.join(' ').toLowerCase().trim();
@@ -108,17 +111,17 @@ async function main() {
     if (!results.length) fail(`No model matches "${r.clean(query)}". Run without a name to see them all.`);
   }
   if (!exact) results = applyFilters(results, filters);
-  if (o.json) return say(JSON.stringify({ hardware: hw, catalog: { fetched: cat.fetched, source: cat.source }, context: ctx, models: results }, null, 2));
+  if (o.json) return say(JSON.stringify({ hardware: hw, rank, catalog: { fetched: cat.fetched, source: cat.source }, context: ctx, models: results }, null, 2));
 
   if (interactive) {
     // The published package carries a bundled copy instead of the source.
     const source = new URL('../src/tui.js', import.meta.url);
     const { runTui } = await import(fs.existsSync(source) ? source : new URL('../dist/tui.js', import.meta.url));
-    await runTui({ initialNotice: untested, saved: cat.source === 'saved' ? `offline, model list from ${ageOf(cat)}` : '', hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
+    await runTui({ rank, initialNotice: untested, saved: cat.source === 'saved' ? `offline, model list from ${ageOf(cat)}` : '', hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
     return;
   }
   if (tested) tell(r.green(`  Measured ${r.speed(tested.tps)} tokens/s with ${r.clean(tested.name)}.${tested.factor ? ' Speeds below are adjusted to it.' : ''}\n`));
-  showHardware(hw);
+  showHardware(hw, rank);
   if (exact || (query && results.length === 1)) showDetail(hw, results[0], ctx);
   else if (query || o.all) showAll(hw, results);
   else showRecommended(hw, recommend(rated, filters), results);
@@ -127,11 +130,16 @@ async function main() {
 
 const paintFit = f => ({ Excellent: r.green, Good: r.cyan, Limited: r.yellow, 'Too big': r.dim })[f](f);
 
-function showHardware(hw) {
+function showHardware(hw, rank) {
   say(r.rule(hw.simulated ? 'WHAT-IF PC (not your real hardware)' : 'YOUR PC'));
   const row = (k, v) => tell(`  ${r.dim(r.padEnd(k, 9))} ${v}`, 12);
   profile(hw, r).forEach(([k, v]) => row(k, v));
   if (hw.diskFree != null && !hw.simulated) row('Free now', `${hw.platform !== 'darwin' && hw.ram.free != null ? `${r.mem(hw.ram.free)} RAM, ` : ''}${r.gb(hw.diskFree)} disk`);
+  if (rank) {
+    const own = rank.mac ? ' among Macs' : '', card = rank.card.none ? 'no separate graphics card' : `${rank.mac ? 'chip' : 'graphics card'} ${standing(rank.card).toLowerCase()}`;
+    row('Rank', `${r.bold(standing({ ahead: rank.rig.ahead }))} of gaming PCs for running AI (${card}, memory ${standing(rank.ram).toLowerCase()}${own})`);
+    row('', r.dim(`Steam survey, ${rank.month}. Full list: https://spec2model-docs.vercel.app/ranking/`));
+  }
   const guessed = [hw.ram.timed && `this PC does not report its RAM speed, so it was timed: about ${hw.ram.bandwidth} GB/s`, hw.ram.assumed && (hw.unified ? `this chip is not in the table yet, so ${hw.ram.bandwidth} GB/s memory is assumed` : `RAM speed could not be read, so ${hw.ram.bandwidth} GB/s is assumed`), hw.gpus.some(g => g.guessed) && 'this graphics card is not in the table, so its speed is guessed'].filter(Boolean);
   guessed.forEach(g => tell(r.yellow(`  ! ${g}`), 4));
   say();

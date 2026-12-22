@@ -11,6 +11,7 @@ import { App } from '../src/tui.js';
 import { analyse } from '../src/estimate.js';
 import { override } from '../src/hardware.js';
 import { setFineLogos } from '../src/render.js';
+import { makeRank } from '../src/rank.js';
 import { writePages } from './pages.mjs';
 
 // Where the site lives. Search engines need full addresses, so set this to the real one.
@@ -18,6 +19,7 @@ const SITE = (process.env.SITE || 'https://spec2model-docs.vercel.app/').replace
 const docs = new URL('../docs/', import.meta.url);
 
 const { models, fetched } = JSON.parse(fs.readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8'));
+const survey = JSON.parse(fs.readFileSync(new URL('../data/survey.json', import.meta.url), 'utf8'));
 const base = { os: 'Windows 11', platform: 'win32', cpu: { name: 'AMD Ryzen 5 7600', cores: 6, threads: 12 }, ram: { total: 34.36, free: 22, bandwidth: 83.2, type: 'DDR5-5200' }, gpus: [], integrated: [], unified: false, diskFree: 400, measured: null };
 
 // ---- the real interactive view, as text
@@ -48,7 +50,7 @@ const card = override(base, { ram: 32, gpu: 'RTX 4060' }), hw = { ...card, simul
 async function screen(columns, rows, keys) {
   const stdout = Object.assign(new EventEmitter(), { columns, rows, isTTY: true, last: '', write(s, ...a) { if (s.length > 300) this.last = s; a.find(x => typeof x === 'function')?.(); return true; } });
   const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode() { return this; }, ref() {}, unref() {} });
-  const app = render(h(App, { hw, models: all, ctx: 8192, openPage: async () => true }), { stdout, stdin, debug: true, interactive: true, patchConsole: false });
+  const app = render(h(App, { hw, models: all, ctx: 8192, rank: makeRank(survey)(hw), openPage: async () => true }), { stdout, stdin, debug: true, interactive: true, patchConsole: false });
   await new Promise(done => { setTimeout(done, 300); });
   for (const k of keys) { stdin.write(k); await new Promise(done => { setTimeout(done, 120); }); }
   app.unmount();
@@ -57,7 +59,7 @@ async function screen(columns, rows, keys) {
 const wide = await screen(140, 34, []), narrow = await screen(40, 30, ['\r']);
 
 const keep = ({ id, name, lab, params, active, arch, context, created, downloads, uses, license, loop, vision, quants }) => ({ id, name, lab, params, active, arch, context, created, downloads, uses, license, loop, vision, quants: quants.map(({ files, ...q }) => q) });
-const data = JSON.stringify({ fetched, models: models.map(keep) });
+const data = JSON.stringify({ fetched, models: models.map(keep), survey });
 const result = await build({
   entryPoints: ['page/app.js'], outfile: 'docs/page.js', absWorkingDir: fileURLToPath(new URL('..', import.meta.url)), bundle: true, format: 'iife', target: 'es2022', minify: true, metafile: true, charset: 'utf8',
   plugins: [{ name: 'page', setup(b) {
@@ -70,14 +72,14 @@ const result = await build({
 await build({ entryPoints: ['page/copy.js'], outfile: 'docs/copy.js', absWorkingDir: fileURLToPath(new URL('..', import.meta.url)), bundle: true, format: 'iife', target: 'es2022', minify: true });
 
 // ---- the search pages, and the parts of the front page that come from the data
-const made = writePages({ models, fetched, site: SITE, out: docs });
+const made = writePages({ models, fetched, survey, site: SITE, out: docs });
 let front = fs.readFileSync(new URL('index.html', docs), 'utf8');
 const put = (name, html) => {
   const at = new RegExp(`(<!--${name}-->)[^]*?(<!--/${name}-->)`);
   if (!at.test(front)) throw new Error(`docs/index.html has no place for "${name}"`);
   front = front.replace(at, (_, a, b) => a + html + b);
 };
-put('wide', wide); put('narrow', narrow); put('date', made.nice); put('count', made.count); put('rows', `\n${made.rows}\n`); put('popular', made.popular); put('hardware', made.hardware); put('total', String(models.length));
+put('wide', wide); put('narrow', narrow); put('count', made.count); put('rows', `\n${made.rows}\n`); put('popular', made.popular); put('hardware', made.hardware); put('total', String(models.length)); put('rank', made.rank); put('ranktitle', made.rankTitle); put('month', survey.month); put('listdate', made.nice);
 front = front.replace(/(<link rel="canonical" href="|<meta property="og:url" content=")[^"]*/g, `$1${SITE}`).replace(/(<meta property="og:image" content=")[^"]*/, `$1${SITE}share.png`)
   .replace(/(<script type="application\/ld\+json">)[^]*?(<\/script>)/, (_, a, b) => a + JSON.stringify({ '@context': 'https://schema.org', '@graph': [
     { '@type': 'WebSite', name: 'spec2model', url: SITE },

@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import { evalQuant } from '../src/estimate.js';
 import { chipName, listChips } from '../src/gpus.js';
 import { fitOf, licenseName, recommend } from '../src/recommend.js';
+import { makeRank, rankOf, cardOrder, standing } from '../src/rank.js';
+import { headline, lines, pcLines } from './line.js';
 import { count, ctxText, gb, labName, params, quality, speed } from '../src/render.js';
 import { buildPc, cardName, cardOf, cardPath, CONTEXT, isApple, modelName, modelPath, RAM, ramPath, rated, vramPath } from './pc.js';
 
@@ -13,16 +15,18 @@ const tps = t => speed(t).replace('~', '');
 const list = a => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0] || '');
 const STAR = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 .9l2.1 4.5 4.9.6-3.6 3.4.9 4.9L8 11.9l-4.3 2.4.9-4.9L1 6l4.9-.6z"/></svg>';
 
-export function writePages({ models, fetched, site, out }) {
+export function writePages({ models, fetched, survey, site, out }) {
   const day = fetched.slice(0, 10), nice = new Date(fetched).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const rank = makeRank(survey), brief = s => (s.length > 160 ? s.replace(/ [^.]*\.$/, '') : s);
   const urls = [], total = models.length, cache = new Map();
   const on = (ram, gpu) => { const k = `${ram}/${gpu}`; if (!cache.has(k)) { const hw = buildPc(ram, gpu); cache.set(k, { hw, all: rated(hw, models) }); } return cache.get(k); };
   const groups = listChips(), chips = groups.flatMap(([, k]) => k), cards = chips.filter(k => !isApple(k)), macs = chips.filter(isApple);
-  const sizes = [...new Set(cards.map(k => cardOf(k).vram))].sort((a, b) => a - b).filter(v => cards.filter(k => cardOf(k).vram === v).length > 1);
+  const sizes = [...new Set(cards.map(k => cardOf(k).vram))].sort((a, b) => a - b).filter(v => v >= 4 && cards.filter(k => cardOf(k).vram === v).length > 1);
   const link = (root, path, text) => `<a href="${root}${path}">${esc(text)}</a>`;
 
   /** Title and description are cut to what a results page shows. */
-  function page(path, { title, about, crumbs, body }) {
+  function page(path, { title, about: full, crumbs, body }) {
+    const about = brief(full);
     const root = '../'.repeat(path.split('/').length - 1), url = site + path;
     const trail = [['spec2model', ''], ...crumbs];
     const data = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: trail.map(([name, p], i) => ({ '@type': 'ListItem', position: i + 1, name, item: site + p })) };
@@ -61,6 +65,7 @@ export function writePages({ models, fetched, site, out }) {
   <nav aria-label="Main">
     <a href="${root}models/"${path === 'models/' ? ' aria-current="page"' : ''}>Models</a>
     <a href="${root}gpu/"${path === 'gpu/' ? ' aria-current="page"' : ''}>PCs and Macs</a>
+    <a href="${root}ranking/"${path === 'ranking/' ? ' aria-current="page"' : ''}>Ranking</a>
     <a class="star" href="${REPO}">${STAR}Star on GitHub</a>
   </nav>
 </header>
@@ -137,6 +142,7 @@ ${body(root)}
     });
   }
 
+  const place = s => { const t = standing(s); return t.startsWith('Top') ? `in the ${link('../../', 'ranking/', t.toLowerCase())}` : link('../../', 'ranking/', t.toLowerCase()); };
   // ---- one page per graphics card and Mac chip ----------------------------------
   const modelRows = (root, xs) => xs.map(m => [`${link(root, modelPath(m), modelName(m))} <span class="small">${esc(labName(m.lab))}</span>`, tps(m.best.tps), gb(m.best.need), `${esc(m.best.name)}, ${gb(m.best.size)}`, m.fit]);
   const MODEL_HEADS = [['Model'], ['Tokens a second', N], ['Memory', X], ['Download', 'extra'], ['Fit']];
@@ -154,7 +160,8 @@ ${body(root)}
       : [`With ${mac ? `an ${esc(name)} and ${main} GB of memory` : `an ${esc(name)} (${card.vram} GB) and ${main} GB of RAM`}, <strong>${fits.length} of ${total}</strong> current open models run.`,
         `The best match is ${esc(modelName(top))}, at about ${tps(top.best.tps)} tokens a second.`,
         mac ? 'The graphics share the Mac’s memory, so more memory means bigger models, not faster ones.'
-          : big ? `The biggest one that fits entirely on the card is ${esc(modelName(big))}, at about ${tps(big.best.tps)}. Anything larger is split with your normal memory and slows down.` : 'Most models have to be split with your normal memory, which slows them down.'].join(' ').replace(/an (Radeon|GTX)/, 'a $1');
+          : big ? `The biggest one that fits entirely on the card is ${esc(modelName(big))}, at about ${tps(big.best.tps)}. Anything larger is split with your normal memory and slows down.` : `The card's ${card.vram} GB is too little for current models, so they run from your normal memory instead.`,
+        `For running AI, it’s ${place(rank(buildPc(main, k)).card)} of ${mac ? 'Macs' : 'graphics cards'} on Steam.`].join(' ').replace(/an (Radeon|GTX)/, 'a $1');
     page(cardPath(k), {
       title: `Best local AI models for ${name}${mac ? '' : ` (${card.vram} GB)`}`,
       about: top ? `${fits.length} of ${total} current open models run on ${mac ? `${name} with ${main} GB` : `${name} (${card.vram} GB VRAM) with ${main} GB of RAM`}. Best match: ${modelName(top)} at about ${tps(top.best.tps)} tokens a second. See speeds and files.` : `Which open AI models run on ${name}, with memory and speed for each.`,
@@ -232,11 +239,40 @@ ${body(root)}
   ${groups.map(([g, keys]) => `<h2>${g}</h2>\n  ${links(keys.map(k => link(root, cardPath(k), cardName(k))))}`).join('\n  ')}`,
   });
 
+  // ---- the ranking
+  const rows = survey.cards.filter(c => c[1]), owned = new Map();
+  for (const [, k, s] of rows) owned.set(k, (owned.get(k) || 0) + s);
+  const ordered = [...owned].map(([k, s]) => ({ k, s, at: rankOf(survey.cards, k) })).sort((a, b) => cardOrder(b.k) - cardOrder(a.k) || cardOf(b.k).bandwidth - cardOf(a.k).bandwidth), tenth = ordered.filter(c => c.at.ahead >= 0.9);
+  const noCard = survey.cards.filter(c => !c[1]).reduce((n, c) => n + c[2], 0), pct = n => `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
+  const amounts = [...new Set(survey.ram.map(r => r[0]))].filter(n => [8, 16, 24, 32, 48, 64, 96].includes(n)).sort((a, b) => b - a);
+  const macRows = survey.mac.chips.filter(c => c[0]).map(([k, s]) => ({ k, s, r: rank(buildPc(16, k)).card })).sort((a, b) => b.r.ahead - a.r.ahead);
+  const sample = (n, k) => [`${link('../', k === 'none' ? ramPath(n) : cardPath(k), k === 'none' ? 'No graphics card' : cardName(k))}, ${n} GB`, { ahead: rank(buildPc(n, k)).rig.ahead }];
+  page('ranking/', {
+    title: 'PC and GPU ranking for local AI: are you in the top 10%?',
+    about: `See where your graphics card, memory and whole PC stand among gaming PCs worldwide, ordered by how well they run AI. From the ${survey.month} Steam survey.`,
+    crumbs: [['Ranking', 'ranking/']],
+    body: root => `  <h1>Is your PC in the top 10%?</h1>
+  <p class="answer">A graphics card needs about ${Math.min(...tenth.map(c => cardOf(c.k).vram))} GB of fast memory to be in the top 10% for running AI, like the ${esc(cardName(tenth.at(-1).k))}. For memory, 64 GB puts you in the ${standing(rank(buildPc(64, 'none')).ram).toLowerCase()}. <a href="${root}#try">Check where yours stands</a>.</p>
+  <h2>How common PCs compare</h2>
+  ${lines([[64, 'rtx 5090'], [32, 'rtx 4090'], [64, 'm4 max'], [32, 'rtx 5070'], [32, 'rtx 3060'], [32, 'rtx 4060'], [16, 'rtx 4060'], [16, 'gtx 1650'], [16, 'm4'], [16, 'none']].map(([n, k]) => sample(n, k)).sort((a, b) => b[1].ahead - a[1].ahead))}
+  <h2>Graphics cards, best for AI first</h2>
+  ${table([['Card'], ['Standing', N], ['Card memory', N], ['Memory speed', X], ['Share of PCs', X]], [...ordered.map(c => [link(root, cardPath(c.k), cardName(c.k)), standing(c.at), `${cardOf(c.k).vram} GB`, `${cardOf(c.k).bandwidth} GB/s`, pct(c.s)]), ['No separate card', standing(rankOf(survey.cards, null)), 'Shared', '', pct(noCard)]])}
+  <h2>Memory (RAM)</h2>
+  ${table([['Amount'], ['Standing', N], ['Share of PCs', N]], amounts.map(n => [n === 96 ? 'More than 64 GB' : link(root, ramPath(n), `${n} GB`), standing(rank(buildPc(n, 'none')).ram), pct(survey.ram.filter(r => r[0] === n).reduce((a, r) => a + r[1], 0))]))}
+  <h2>Mac chips, among Macs</h2>
+  ${table([['Chip'], ['Standing', N], ['Share of Macs', N]], macRows.map(c => [link(root, cardPath(c.k), cardName(c.k)), standing(c.r), pct(c.s)]))}
+  <h2>How this is worked out</h2>
+  <p>No one has a list of every PC in the world. The closest is <a href="https://store.steampowered.com/hwsurvey/">Valve’s monthly survey</a> of people who use Steam, and this page uses the one from ${survey.month}. Those are mostly gaming PCs, so against every PC, office laptops included, yours would stand higher.</p>
+  <p>Cards are ordered by how fast they run small to very large AI models, which depends on how much memory they have and how fast it is. It isn’t a ranking for games. Cards too rare for Valve to list are left out, about ${Math.round(100 - survey.cards.reduce((n, c) => n + c[2], 0))}% of PCs.</p>
+  <p>Valve doesn’t say which card goes with how much memory, so the standing of a whole PC is an estimate, and can be off by several points. The card and memory standings come straight from its numbers.</p>`,
+  });
+
   if (new Set(urls).size !== urls.length) throw new Error(`Two pages share an address: ${urls.filter((u, i) => urls.indexOf(u) !== i)}`);
   // ---- what the front page links to and shows before its script runs
   const popular = [...models].filter(m => smallest(m)).sort((a, b) => b.downloads - a.downloads).slice(0, 12);
   const example = on(16, 'none').all, shown = recommend(example);
-  return { urls, day, nice,
+  const first = rank(buildPc(16, 'none'));
+  return { urls, day, nice, rank: pcLines(first), rankTitle: headline(first),
     count: `${example.filter(m => m.best.fits).length} of ${total} current models fit. These ${shown.length} suit it best.`,
     rows: shown.map(m => `<div class="still"><span class="row"><span class="model-name"><a href="${modelPath(m)}">${esc(modelName(m))}</a><small>${esc(labName(m.lab))}</small></span><span class="num">${gb(m.best.need)}</span><span class="num speed">${tps(m.best.tps)}</span><span class="fit">${m.fit}</span></span></div>`).join('\n'),
     popular: links(popular.map(m => link('', modelPath(m), modelName(m)))),

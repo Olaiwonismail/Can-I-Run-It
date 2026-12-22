@@ -43,6 +43,10 @@ To keep it on your PC, run `npm install -g spec2model`. After that, `spec2model`
 
 In the interactive view, use the arrow keys to move and open a model, `/` to search, `f` to filter, `m` to measure and `q` to quit. Press `?` for every key and what the words mean.
 
+## Where your PC stands
+
+The `Rank` line shows how your PC compares with gaming PCs worldwide for running AI, for example "Top 45%". It comes from the monthly [Steam hardware survey](https://store.steampowered.com/hwsurvey/). The graphics card and memory are ranked straight from it. Valve does not publish which cards go with how much memory, so the whole-PC rank is an estimate. See the [full ranking](https://spec2model-docs.vercel.app/ranking/).
+
 ## How far to trust the speeds
 
 They are estimates, usually within about 30% for short chats. For about 80 graphics cards and Apple chips they are scaled from published llama.cpp benchmarks ([CUDA](https://github.com/ggml-org/llama.cpp/discussions/15013), [Vulkan](https://github.com/ggml-org/llama.cpp/discussions/10879), [Apple](https://github.com/ggml-org/llama.cpp/discussions/4167)). For everything else they come from your memory speed. Each model's details say which one was used.
@@ -89,6 +93,7 @@ Everything is in `~/.cache/spec2model`: the model list (fetched again after 12 h
 npm test            run the tests
 npm run build       bundle the interactive view (done for you when packing)
 npm run snapshot    refresh the offline model list (done for you when publishing)
+npm run survey      refresh the PC ranking from the monthly Steam survey
 npm run page        rebuild the website in docs/ (its address is set in page/build.mjs)
 ```
 

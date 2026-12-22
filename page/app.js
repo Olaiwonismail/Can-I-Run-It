@@ -1,11 +1,13 @@
 // The web page. It runs the tool's own maths on whatever PC is picked.
 import SPEC from 'spec:data';
 import { chipName, listChips } from '../src/gpus.js';
+import { makeRank } from '../src/rank.js';
 import { recommend } from '../src/recommend.js';
 import { clean, gb, labName, speed } from '../src/render.js';
 import { readBrowser } from './browser.js';
 import './copy.js';
-import { buildPc, cardOf, modelName, modelPath, RAM, rated } from './pc.js';
+import { headline, pcLines } from './line.js';
+import { buildPc, cardOf, modelName, modelPath, RAM, rated, cardName } from './pc.js';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -30,7 +32,7 @@ function readGpu() {
 }
 const seen = readBrowser({ ua: navigator.userAgent, memory: navigator.deviceMemory, threads: navigator.hardwareConcurrency, renderer: readGpu(), touch: navigator.maxTouchPoints > 1 });
 const mine = { ram: seen.ram || 16, gpu: seen.gpu || (/Macintosh/.test(navigator.userAgent) && !seen.phone ? 'm2' : 'none') };
-const pick = { ...mine, model: 0 };
+const pick = { ...mine, model: 0 }, rank = makeRank(SPEC.survey);
 let pc;
 
 // ---- the picked model --------------------------------------------------------
@@ -91,6 +93,9 @@ function drawPc() {
   $(`#ram [value="${pick.ram}"]`).checked = true;
   $('#gpu').value = pick.gpu;
   $('#mine').hidden = pick.ram === mine.ram && pick.gpu === mine.gpu;
+  const place = rank(buildPc(pick.ram, pick.gpu));
+  $('#rank-title').textContent = headline(place);
+  $('#lines').innerHTML = pcLines(place, cardName(pick.gpu));
   drawList(); drawModel();
 }
 $('#ram .options').append(...RAM.map(n => option('ram', n, `${n} GB`, false, v => { pick.ram = v; drawPc(); })));

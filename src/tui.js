@@ -5,6 +5,7 @@ import { render, Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import { analyse, evalQuant } from './estimate.js';
 import { fallback, measureSpeed, saveMeasured } from './measure.js';
 import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from './recommend.js';
+import { standing } from './rank.js';
 import { openUrl, pageUrl } from './open.js';
 import { clean, gb, labName, logoColumn, logoFor, matches, mem, quality, speed, wrapText } from './render.js';
 
@@ -135,6 +136,7 @@ const HELP = [
     ['o', "Open the model's page in your browser."],
   ]],
   ['What the words mean', [
+    ['Rank', 'Where this PC stands among the gaming PCs in the monthly Steam survey, by how well they run AI. O is this PC, and the fastest are on the right.'],
     ['Fit', 'Excellent runs at 15 or more tokens a second, Good at 6 or more. Limited is slower than that, or had to be squeezed hard to fit.'],
     ['Tok/s', 'Tokens a second: how fast it writes. A token is roughly three quarters of a word, and 6 a second is about reading speed.'],
     ['Load', 'How much of your RAM it takes. Light is under 25%, Medium under 50%, Heavy more.'],
@@ -157,6 +159,14 @@ export function helpLines(width) {
   return out;
 }
 
+/** Everyone is on the line, slowest on the left. O is this PC. */
+const rankSpans = (r, width) => {
+  const text = `${standing({ ahead: r.rig.ahead })} of gaming PCs`, n = Math.min(30, width - text.length - 10);
+  if (n < 10) return [span('Rank  ', dim), span(text, { bold: true })];
+  const at = Math.min(n - 1, Math.round(r.rig.ahead * (n - 1)));
+  return [span('Rank  ', dim), span('='.repeat(at), { color: 'cyanBright' }), span('O', { color: 'cyanBright', bold: true }), span('-'.repeat(n - 1 - at), dim), span('  '), span(text, { bold: true })];
+};
+
 /** Title of one side. The active one differs in shape as well as colour, so it
  *  still reads without colour: "> MODELS ====" against "  DETAILS ----". */
 function sideTitle(key, name, on, width, note = '') {
@@ -164,7 +174,7 @@ function sideTitle(key, name, on, width, note = '') {
   return line(key, clip([span(`${on ? '>' : ' '} ${name} `, on ? { color: '#000000', backgroundColor: 'cyanBright' } : dim), span(' ' + (on ? '=' : '-').repeat(rest) + (note ? ` ${note}` : ''), on ? { color: 'cyanBright' } : dim)], width));
 }
 
-export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl, measure = measureSpeed, keep = saveMeasured }) {
+export function App({ rank, saved = '', initialNotice, hw: pcInfo, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl, measure = measureSpeed, keep = saveMeasured }) {
   const win = useWindowSize(), { exit } = useApp();
   const cols = Math.max(20, size?.columns ?? win.columns ?? 80), rows = Math.max(8, (size?.rows ?? win.rows ?? 24) - 1);
   const [tab, setTab] = useState(initialQuery ? 1 : 0);
@@ -198,7 +208,8 @@ export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, i
   const paneW = wide ? cols - listW - 4 : cols;
   const full = rows >= 22, roomy = rows >= 14;                // whole PC profile; column headings
   const airy = rows >= 25, blank = key => (airy ? [line(key, [span(' ')])] : []);   // blank lines around the parts, once all ten models still fit
-  const listH = Math.max(1, rows - (full ? 11 : wide ? 6 : roomy ? 5 : 2) - (airy ? (wide ? 4 : 2) : 0));
+  const ranked = rank && rows >= 26;                          // one more line, once there is a spare one
+  const listH = Math.max(1, rows - (ranked ? 1 : 0) - (full ? 11 : wide ? 6 : roomy ? 5 : 2) - (airy ? (wide ? 4 : 2) : 0));
   const spread = tab === 0 && mode === 'list' && list.length * 2 - 1 <= listH;   // taller still: a blank line between models
   const bodyH = rows - (airy ? 4 : 2);                        // under a title, above the keys
   const lines = current && (wide || open) ? detailLines(hw, current, ctx, paneW) : [];
@@ -315,7 +326,7 @@ export function App({ saved = '', initialNotice, hw: pcInfo, models: raw, ctx, i
   const facts = profile(hw, { clean, mem }), title = hw.simulated ? 'WHAT-IF PC' : 'YOUR PC';
   const short = `${saved ? 'offline, ' : ''}${mem(hw.ram.total)} RAM, ${hw.gpus.length ? `${facts[2][1]} ${facts[3][1]}` : 'no graphics card'}, ${facts[0][1]}`;
   const listTitle = wide ? [sideTitle('lt', 'MODELS', !onRight, inner)] : [];
-  const pc = full ? [line('pc', clip([span(title, { bold: true, color: 'cyanBright' }), span(saved && `   ${saved}`, { color: 'yellowBright' })], inner)), ...facts.map(([k, v]) => line(k, [span(fit(k, 6), dim), span(fit(v, inner - 6))])), ...(wide ? [...blank('gap'), ...listTitle, ...blank('under')] : [line('gap', [span(' ')])])]
+  const pc = full ? [line('pc', clip([span(title, { bold: true, color: 'cyanBright' }), span(saved && `   ${saved}`, { color: 'yellowBright' })], inner)), ...facts.map(([k, v]) => line(k, [span(fit(k, 6), dim), span(fit(v, inner - 6))])), ...(ranked ? [line('rank', clip(rankSpans(rank, inner), inner))] : []), ...(wide ? [...blank('gap'), ...listTitle, ...blank('under')] : [line('gap', [span(' ')])])]
     : roomy ? [line('pc', clip([span(title + ' ', { bold: true, color: 'cyanBright' }), span(fit(short, inner - title.length - 1), dim)], inner)), ...listTitle] : [];
 
   // 2. The models.

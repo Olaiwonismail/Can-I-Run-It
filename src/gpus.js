@@ -8,15 +8,16 @@ const TABLE = {
   'rtx 4070 ti': [504, 12], 'rtx 4070 super': [504, 12], 'rtx 4070': [504, 12], 'rtx 4060 ti': [288, 8], 'rtx 4060': [272, 8],
   'rtx 3090 ti': [1008, 24], 'rtx 3090': [936, 24], 'rtx 3080 ti': [912, 12], 'rtx 3080': [760, 10],
   'rtx 3070 ti': [608, 8], 'rtx 3070': [448, 8], 'rtx 3060 ti': [448, 8], 'rtx 3060': [360, 12], 'rtx 3050': [224, 8],
-  'rtx 2080 ti': [616, 11], 'rtx 2080 super': [496, 8], 'rtx 2080': [448, 8], 'rtx 2070': [448, 8], 'rtx 2060': [336, 6],
-  'gtx 1660 ti': [288, 6], 'gtx 1660 super': [336, 6], 'gtx 1660': [192, 6], 'gtx 1650': [128, 4],
-  'gtx 1080 ti': [484, 11], 'gtx 1080': [320, 8], 'gtx 1070': [256, 8], 'gtx 1060': [192, 6], 'gtx 1050 ti': [112, 4],
+  'rtx 2080 ti': [616, 11], 'rtx 2080 super': [496, 8], 'rtx 2080': [448, 8], 'rtx 2070 super': [448, 8], 'rtx 2070': [448, 8], 'rtx 2060 super': [448, 8], 'rtx 2060': [336, 6],
+  'gtx 1660 ti': [288, 6], 'gtx 1660 super': [336, 6], 'gtx 1660': [192, 6], 'gtx 1650 super': [192, 4], 'gtx 1650 ti': [192, 4], 'gtx 1650': [128, 4],
+  'gtx 1080 ti': [484, 11], 'gtx 1080': [320, 8], 'gtx 1070 ti': [256, 8], 'gtx 1070': [256, 8], 'gtx 1060': [192, 6], 'gtx 1050 ti': [112, 4], 'gtx 1050': [112, 2],
+  'gtx 970': [224, 4], 'gtx 960': [112, 2], 'gtx 750 ti': [86, 2], 'gt 1030': [48, 2],
   // NVIDIA laptop
   'rtx 5090 laptop': [896, 24], 'rtx 5080 laptop': [896, 16], 'rtx 5070 ti laptop': [672, 12], 'rtx 5070 laptop': [448, 8],
   'rtx 5060 laptop': [448, 8], 'rtx 5050 laptop': [448, 8],
   'rtx 4090 laptop': [576, 16], 'rtx 4080 laptop': [432, 12], 'rtx 4070 laptop': [256, 8], 'rtx 4060 laptop': [256, 8], 'rtx 4050 laptop': [192, 6],
   'rtx 3080 ti laptop': [512, 16], 'rtx 3080 laptop': [448, 8], 'rtx 3070 ti laptop': [448, 8], 'rtx 3070 laptop': [448, 8],
-  'rtx 3060 laptop': [336, 6], 'rtx 3050 ti laptop': [192, 4], 'rtx 3050 laptop': [192, 4],
+  'rtx 3060 laptop': [336, 6], 'rtx 3050 ti laptop': [192, 4], 'rtx 3050 6gb laptop': [144, 6], 'rtx 3050 laptop': [192, 4], 'rtx 2050': [112, 4],
   // NVIDIA workstation / datacenter
   'rtx pro 6000': [1792, 96], 'rtx 6000 ada': [960, 48], 'rtx 5000 ada': [576, 32], 'rtx 4000 ada': [360, 20],
   'rtx a6000': [768, 48], 'rtx a5000': [768, 24], 'rtx a4000': [448, 16], 'rtx a2000': [288, 6],
@@ -27,7 +28,7 @@ const TABLE = {
   'rx 7900 xtx': [960, 24], 'rx 7900 xt': [800, 20], 'rx 7900 gre': [576, 16], 'rx 7800 xt': [624, 16], 'rx 7700 xt': [432, 12],
   'rx 7600 xt': [288, 16], 'rx 7600': [288, 8],
   'rx 6950 xt': [576, 16], 'rx 6900 xt': [512, 16], 'rx 6800 xt': [512, 16], 'rx 6800': [512, 16], 'rx 6750 xt': [432, 12], 'rx 6700 xt': [384, 12],
-  'rx 6650 xt': [280, 8], 'rx 6600 xt': [256, 8], 'rx 6600': [224, 8], 'rx 5700 xt': [448, 8], 'rx 580': [256, 8],
+  'rx 6650 xt': [280, 8], 'rx 6600 xt': [256, 8], 'rx 6600': [224, 8], 'rx 6500 xt': [144, 4], 'rx 5700 xt': [448, 8], 'rx 580': [256, 8], 'rx 570': [224, 4], 'rx 550': [112, 2],
   // Intel
   'arc b580': [456, 12], 'arc b570': [380, 10], 'arc a770': [560, 16], 'arc a750': [512, 8], 'arc a580': [512, 8], 'arc a380': [186, 6],
 };
@@ -61,12 +62,12 @@ const BENCH = {
   'm5': 31.9, 'm5 pro': 66.3, 'm5 max': 120, 'm5 ultra': 179, 'm6': 35.7,
 };
 /** 'rtx 4060 ti' as people write it: "RTX 4060 Ti". */
-export const chipName = key => key.replace(/\b(rtx|gtx|rx|ti|xtx|xt|gre|h|a|b|v|t|p|m)(?=\d|\b)/g, x => x.toUpperCase()).replace(/\b(pro|max|ultra|super|ada|laptop|tesla|arc)\b/g, x => x[0].toUpperCase() + x.slice(1)).replace(/ TI\b/, ' Ti');
+export const chipName = key => key.replace(/\b(rtx|gtx|gt|rx|ti|xtx|xt|gre|h|a|b|v|t|p|m)(?=\d|\b)/g, x => x.toUpperCase()).replace(/\b(pro|max|ultra|super|ada|laptop|tesla|arc)\b/g, x => x[0].toUpperCase() + x.slice(1)).replace(/ TI\b/, ' Ti').replace(/(\d)gb\b/, '$1GB');
 const benchOf = key => (BENCH[key] ? { chip: chipName(key), tps: BENCH[key] } : null);
 /** Every chip in the tables that people have at home, as [group, keys]. */
 export const listChips = () => {
-  const all = Object.keys(TABLE), pro = /ada$|^rtx (pro|a\d)/, laptop = /laptop$/;
-  return [['NVIDIA', all.filter(k => /^(rtx|gtx)/.test(k) && !pro.test(k) && !laptop.test(k))], ['NVIDIA laptop', all.filter(k => laptop.test(k))], ['NVIDIA workstation', all.filter(k => pro.test(k))],
+  const all = Object.keys(TABLE), pro = /ada$|^rtx (pro|a\d)/, laptop = /laptop$|^rtx 2050$/;
+  return [['NVIDIA', all.filter(k => /^(rtx|gtx|gt) /.test(k) && !pro.test(k) && !laptop.test(k))], ['NVIDIA laptop', all.filter(k => laptop.test(k))], ['NVIDIA workstation', all.filter(k => pro.test(k))],
     ['AMD', all.filter(k => /^rx/.test(k))], ['Intel', all.filter(k => /^arc/.test(k))], ['Mac', Object.keys(APPLE)]];
 };
 

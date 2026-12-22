@@ -32,33 +32,40 @@
   <nav aria-label="Main">
     <a href="../../models/">Models</a>
     <a href="../../gpu/">PCs and Macs</a>
+    <a href="../../ranking/">Ranking</a>
     <a class="star" href="https://github.com/Olaiwonismail/spec2model"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 .9l2.1 4.5 4.9.6-3.6 3.4.9 4.9L8 11.9l-4.3 2.4.9-4.9L1 6l4.9-.6z"/></svg>Star on GitHub</a>
   </nav>
 </header>
 <main id="main" class="wrap page">
   <nav class="crumbs small" aria-label="You are here"><a href="../../">spec2model</a> <span aria-hidden="true">/</span> <a href="../../gpu/">PCs and Macs</a> <span aria-hidden="true">/</span> <span aria-current="page">4 GB of VRAM</span></nav>
   <h1>The best local AI models for 4 GB of VRAM</h1>
-  <p class="answer">A graphics card with 4 GB of memory can hold <strong>6 of 64</strong> current open models entirely, which is the fastest way to run them. The best match is LFM2.5-VL-3B, at 27 to 45 tokens a second depending on the card. Bigger models still run if they are split with your normal memory, but slower.</p>
+  <p class="answer">A graphics card with 4 GB of memory can hold <strong>6 of 64</strong> current open models entirely, which is the fastest way to run them. The best match is LFM2.5-VL-3B, at 27 to 52 tokens a second depending on the card. Bigger models still run if they are split with your normal memory, but slower.</p>
   <h2>What fits entirely in 4 GB</h2>
   <table class="data">
 <thead><tr><th scope="col">Model</th><th scope="col" class="num">Tokens a second</th><th scope="col" class="num extra">Memory</th><th scope="col" class="extra">Download</th></tr></thead>
 <tbody>
-<tr><th scope="row"><a href="../../models/lfm2-5-vl-3b/">LFM2.5-VL-3B</a> <span class="small">Liquid AI</span></th><td class="num">27 to 45</td><td class="num extra">3.1 GB</td><td class="extra">UD-Q6_K_XL, 2.4 GB</td></tr>
-<tr><th scope="row"><a href="../../models/qwen3-5-2b/">Qwen3.5-2B</a> <span class="small">Alibaba Qwen</span></th><td class="num">32 to 53</td><td class="num extra">2.7 GB</td><td class="extra">Q8_0, 2.0 GB</td></tr>
-<tr><th scope="row"><a href="../../models/qwen3-1-7b/">Qwen3-1.7B</a> <span class="small">Alibaba Qwen</span></th><td class="num">35 to 57</td><td class="num extra">3.4 GB</td><td class="extra">Q8_0, 1.8 GB</td></tr>
-<tr><th scope="row"><a href="../../models/qwen3-5-0-8b/">Qwen3.5-0.8B</a> <span class="small">Alibaba Qwen</span></th><td class="num">52 to 85</td><td class="num extra">1.9 GB</td><td class="extra">UD-Q8_K_XL, 1.2 GB</td></tr>
-<tr><th scope="row"><a href="../../models/qwen3-0-6b/">Qwen3-0.6B</a> <span class="small">Alibaba Qwen</span></th><td class="num">71 to 113</td><td class="num extra">2.4 GB</td><td class="extra">UD-Q8_K_XL, 844 MB</td></tr>
-<tr><th scope="row"><a href="../../models/lfm2-5-230m/">LFM2.5-230M</a> <span class="small">Liquid AI</span></th><td class="num">149 to 220</td><td class="num extra">1.1 GB</td><td class="extra">UD-Q8_K_XL, 351 MB</td></tr>
+<tr><th scope="row"><a href="../../models/lfm2-5-vl-3b/">LFM2.5-VL-3B</a> <span class="small">Liquid AI</span></th><td class="num">27 to 52</td><td class="num extra">3.1 GB</td><td class="extra">UD-Q6_K_XL, 2.4 GB</td></tr>
+<tr><th scope="row"><a href="../../models/qwen3-5-2b/">Qwen3.5-2B</a> <span class="small">Alibaba Qwen</span></th><td class="num">32 to 61</td><td class="num extra">2.7 GB</td><td class="extra">Q8_0, 2.0 GB</td></tr>
+<tr><th scope="row"><a href="../../models/qwen3-1-7b/">Qwen3-1.7B</a> <span class="small">Alibaba Qwen</span></th><td class="num">35 to 66</td><td class="num extra">3.4 GB</td><td class="extra">Q8_0, 1.8 GB</td></tr>
+<tr><th scope="row"><a href="../../models/qwen3-5-0-8b/">Qwen3.5-0.8B</a> <span class="small">Alibaba Qwen</span></th><td class="num">52 to 97</td><td class="num extra">1.9 GB</td><td class="extra">UD-Q8_K_XL, 1.2 GB</td></tr>
+<tr><th scope="row"><a href="../../models/qwen3-0-6b/">Qwen3-0.6B</a> <span class="small">Alibaba Qwen</span></th><td class="num">71 to 129</td><td class="num extra">2.4 GB</td><td class="extra">UD-Q8_K_XL, 844 MB</td></tr>
+<tr><th scope="row"><a href="../../models/lfm2-5-230m/">LFM2.5-230M</a> <span class="small">Liquid AI</span></th><td class="num">149 to 243</td><td class="num extra">1.1 GB</td><td class="extra">UD-Q8_K_XL, 351 MB</td></tr>
 </tbody></table>
-  <p class="small">The range runs from GTX 1050 Ti to RTX 3050 Ti laptop, the slowest and fastest cards here.</p>
+  <p class="small">The range runs from RTX 2050 to GTX 970, the slowest and fastest cards here.</p>
   <h2>Cards with 4 GB, fastest first</h2>
   <table class="data">
 <thead><tr><th scope="col">Card</th><th scope="col" class="num">Memory speed</th><th scope="col">Best match with 32 GB of RAM</th></tr></thead>
 <tbody>
+<tr><th scope="row"><a href="../../gpu/gtx-970/">GTX 970</a></th><td class="num">224 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 16 tokens a second</td></tr>
+<tr><th scope="row"><a href="../../gpu/rx-570/">Radeon RX 570</a></th><td class="num">224 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 16 tokens a second</td></tr>
+<tr><th scope="row"><a href="../../gpu/gtx-1650-super/">GTX 1650 Super</a></th><td class="num">192 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 16 tokens a second</td></tr>
+<tr><th scope="row"><a href="../../gpu/gtx-1650-ti/">GTX 1650 Ti</a></th><td class="num">192 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 16 tokens a second</td></tr>
 <tr><th scope="row"><a href="../../gpu/rtx-3050-ti-laptop/">RTX 3050 Ti laptop</a></th><td class="num">192 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 16 tokens a second</td></tr>
 <tr><th scope="row"><a href="../../gpu/rtx-3050-laptop/">RTX 3050 laptop</a></th><td class="num">192 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 16 tokens a second</td></tr>
+<tr><th scope="row"><a href="../../gpu/rx-6500-xt/">Radeon RX 6500 XT</a></th><td class="num">144 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 16 tokens a second</td></tr>
 <tr><th scope="row"><a href="../../gpu/gtx-1650/">GTX 1650</a></th><td class="num">128 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 16 tokens a second</td></tr>
 <tr><th scope="row"><a href="../../gpu/gtx-1050-ti/">GTX 1050 Ti</a></th><td class="num">112 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 15 tokens a second</td></tr>
+<tr><th scope="row"><a href="../../gpu/rtx-2050/">RTX 2050</a></th><td class="num">112 GB/s</td><td><a href="../../models/qwen4-35b-a3b/">Qwen4-35B-A3B</a>, 15 tokens a second</td></tr>
 </tbody></table>
   <h2>Other sizes</h2>
   <ul class="links"><li><a href="../../vram/6gb/">6 GB of VRAM</a></li><li><a href="../../vram/8gb/">8 GB of VRAM</a></li><li><a href="../../vram/10gb/">10 GB of VRAM</a></li><li><a href="../../vram/11gb/">11 GB of VRAM</a></li><li><a href="../../vram/12gb/">12 GB of VRAM</a></li><li><a href="../../vram/16gb/">16 GB of VRAM</a></li><li><a href="../../vram/20gb/">20 GB of VRAM</a></li><li><a href="../../vram/24gb/">24 GB of VRAM</a></li><li><a href="../../vram/32gb/">32 GB of VRAM</a></li><li><a href="../../vram/48gb/">48 GB of VRAM</a></li></ul>
