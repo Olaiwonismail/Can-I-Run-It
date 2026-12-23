@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { readBrowser } from '../page/browser.js';
 import { listChips, chipName, lookupApple, lookupGpu } from '../src/gpus.js';
 
@@ -51,4 +52,10 @@ test('every chip in the picker is one the tool knows', () => {
   assert.ok(all.length > 80 && new Set(all).size === all.length);
   for (const k of all) assert.ok(lookupApple(k)?.key === k || lookupGpu(k)?.key === k, k);
   assert.deepEqual(['rtx 4060 ti', 'rx 7900 xtx', 'arc b580', 'm4 pro', 'rtx 4070 ti super', 'rtx 5000 ada'].map(chipName), ['RTX 4060 Ti', 'RX 7900 XTX', 'Arc B580', 'M4 Pro', 'RTX 4070 Ti Super', 'RTX 5000 Ada']);
+});
+
+test('every page counts a visit exactly once', () => {
+  const docs = new URL('../docs/', import.meta.url), pages = fs.readdirSync(docs, { recursive: true }).filter(f => f.endsWith('.html') && !/^google/.test(f));
+  assert.ok(pages.length > 200);
+  for (const f of pages) assert.equal(fs.readFileSync(new URL(f.replaceAll('\\', '/'), docs), 'utf8').split('src="/_vercel/insights/script.js"').length, 2, f);
 });

@@ -113,7 +113,7 @@
             <tr><th scope="row">Your memory</th><td>Its size, sometimes rounded</td><td>Its exact size and its speed, which decides how fast models run</td></tr>
             <tr><th scope="row">Your speed</th><td>A guess. Thin laptops can be up to twice as slow</td><td>Can be measured, if you have a model in Ollama</td></tr>
             <tr><th scope="row">Free space</th><td>Can’t see it</td><td>Warns you before a download that won’t fit</td></tr>
-            <tr><th scope="row">Models</th><td>List from <!--listdate-->22 December 2026<!--/listdate--></td><td>The newest list, with filters. Works offline too</td></tr>
+            <tr><th scope="row">Models</th><td>List from <!--listdate-->23 December 2026<!--/listdate--></td><td>The newest list, with filters. Works offline too</td></tr>
           </tbody>
         </table>
         <button type="button" class="copy" data-copy="npx spec2model"><code>npx spec2model</code><span class="tag">Copy</span></button>
@@ -247,7 +247,7 @@
     <div class="two">
       <div>
         <h3>Can I run this model?</h3>
-        <!--popular--><ul class="links"><li><a href="models/qwen4-35b-a3b/">Qwen4-35B-A3B</a></li><li><a href="models/inkling-2-mini/">Inkling-2-Mini</a></li><li><a href="models/qwen3-8-flash-next/">Qwen3.8-Flash-Next</a></li><li><a href="models/qwen3-8-27b/">Qwen3.8-27B</a></li><li><a href="models/gemma-4-26b-a4b-it/">gemma-4-26B-A4B-it</a></li><li><a href="models/qwen3-5-9b/">Qwen3.5-9B</a></li><li><a href="models/nemochonk-nano-95b-a7b-preview/">NemoChonk-Nano-95B-A7B-Preview</a></li><li><a href="models/gemma-4-12b-it/">gemma-4-12B-it</a></li><li><a href="models/qwen3-6-35b-a3b/">Qwen3.6-35B-A3B</a></li><li><a href="models/qwen3-5-4b/">Qwen3.5-4B</a></li><li><a href="models/qwen3-4b-instruct-2507/">Qwen3-4B-Instruct-2507</a></li><li><a href="models/muse-glimmer-1-5-30b/">Muse-Glimmer-1.5-30B</a></li></ul><!--/popular-->
+        <!--popular--><ul class="links"><li><a href="models/qwen4-35b-a3b/">Qwen4-35B-A3B</a></li><li><a href="models/inkling-2-mini/">Inkling-2-Mini</a></li><li><a href="models/qwen3-8-flash-next/">Qwen3.8-Flash-Next</a></li><li><a href="models/qwen3-8-27b/">Qwen3.8-27B</a></li><li><a href="models/gemma-4-26b-a4b-it/">gemma-4-26B-A4B-it</a></li><li><a href="models/qwen3-5-9b/">Qwen3.5-9B</a></li><li><a href="models/nemochonk-nano-95b-a7b-preview/">NemoChonk-Nano-95B-A7B-Preview</a></li><li><a href="models/muse-glimmer-1-5-30b/">Muse-Glimmer-1.5-30B</a></li><li><a href="models/gemma-4-12b-it/">gemma-4-12B-it</a></li><li><a href="models/qwen3-6-35b-a3b/">Qwen3.6-35B-A3B</a></li><li><a href="models/qwen3-5-4b/">Qwen3.5-4B</a></li><li><a href="models/qwen3-4b-instruct-2507/">Qwen3-4B-Instruct-2507</a></li></ul><!--/popular-->
         <p><a href="models/">All <!--total-->64<!--/total--> models</a></p>
       </div>
       <div>
@@ -263,7 +263,7 @@
   <div class="wrap split">
     <h2 id="end">Your specs stay on your PC</h2>
     <div class="prose">
-      <p>The command downloads a list of models from Hugging Face, never the models themselves, and sends nothing about your hardware. It also works offline. This page checks your hardware inside your browser and doesn’t send that anywhere either. If you search for a model, only the name you type goes to Hugging Face.</p>
+      <p>The command downloads a list of models from Hugging Face, never the models themselves, and sends nothing about your hardware. It also works offline. This page checks your hardware inside your browser and doesn’t send that anywhere either. If you search for a model, only the name you type goes to Hugging Face. This site counts visits anonymously with Vercel Web Analytics, without third-party cookies.</p>
       <p>It’s free and open source. If it helped you, a star helps other people find it.</p>
       <p><a class="star" href="https://github.com/Olaiwonismail/spec2model"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 .9l2.1 4.5 4.9.6-3.6 3.4.9 4.9L8 11.9l-4.3 2.4.9-4.9L1 6l4.9-.6z"/></svg>Star on GitHub</a></p>
     </div>
@@ -280,5 +280,7 @@
 
 <p class="hidden" role="status" id="copied"></p>
 <script src="page.js" defer></script>
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script src="/_vercel/insights/script.js" defer></script>
 </body>
 </html>

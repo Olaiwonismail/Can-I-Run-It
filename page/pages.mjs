@@ -85,6 +85,8 @@ ${body(root)}
 </footer>
 <p class="hidden" role="status" id="copied"></p>
 <script src="${root}copy.js" defer></script>
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script src="/_vercel/insights/script.js" defer></script>
 </body>
 </html>
 `);
