@@ -136,7 +136,7 @@ const HELP = [
     ['o', "Open the model's page in your browser."],
   ]],
   ['What the words mean', [
-    ['Rank', 'Where this PC stands among the gaming PCs in the monthly Steam survey, by how well they run AI. 55th percentile means it beats 55% of them. O is this PC, and the fastest are on the right.'],
+    ['Rank', 'Where this PC stands among the PCs in the monthly Steam survey, by how well they run AI. 55th percentile means it beats 55% of them. O is this PC, on a line from the bottom 1% to the top 1%.'],
     ['Fit', 'Excellent runs at 15 or more tokens a second, Good at 6 or more. Limited is slower than that, or had to be squeezed hard to fit.'],
     ['Tok/s', 'Tokens a second: how fast it writes. A token is roughly three quarters of a word, and 6 a second is about reading speed.'],
     ['Load', 'How much of your RAM it takes. Light is under 25%, Medium under 50%, Heavy more.'],
@@ -159,9 +159,9 @@ export function helpLines(width) {
   return out;
 }
 
-/** Everyone is on the line, slowest on the left. O is this PC. */
+/** Everyone is on the line, from the bottom 1% to the top 1%. O is this PC. */
 const rankSpans = (r, width) => {
-  const text = `${standing(r.rig)} of gaming PCs`, n = Math.min(30, width - text.length - 10);
+  const text = standing(r.rig), n = Math.min(30, width - text.length - 10);
   if (n < 10) return [span('Rank  ', dim), span(text, { bold: true })];
   const at = Math.min(n - 1, Math.round(r.rig.ahead * (n - 1)));
   return [span('Rank  ', dim), span('='.repeat(at), { color: 'cyanBright' }), span('O', { color: 'cyanBright', bold: true }), span('-'.repeat(n - 1 - at), dim), span('  '), span(text, { bold: true })];

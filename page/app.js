@@ -6,7 +6,7 @@ import { recommend } from '../src/recommend.js';
 import { clean, gb, labName, speed } from '../src/render.js';
 import { readBrowser } from './browser.js';
 import './copy.js';
-import { headline, pcLine, pcWords } from './line.js';
+import { headline, meter, pcLine, pcWords } from './line.js';
 import { buildPc, cardOf, modelName, modelPath, RAM, rated, cardName } from './pc.js';
 
 const $ = s => document.querySelector(s);
@@ -15,7 +15,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 function solve(ram, gpu) {
   const hw = buildPc(ram, gpu), all = rated(hw, SPEC.models), vram = hw.gpus[0]?.vram || 0;
   return {
-    fits: all.filter(m => m.best.fits).length,
+    ram: hw.ram.total, fits: all.filter(m => m.best.fits).length,
     models: recommend(all).map(m => {
       const b = m.best, work = b.size - (b.table || 0) + b.kv + 0.6, onCard = !vram ? 0 : b.where === 'GPU' ? work : work * b.gpuShare, inRam = Math.max(0, b.need - onCard);
       return { m, b, onCard, inRam, ram: inRam / hw.ram.total, card: vram ? onCard / vram : 0, speed: speed(b.tps).replace('~', '') };
@@ -36,25 +36,31 @@ const pick = { ...mine, model: 0 }, rank = makeRank(SPEC.survey);
 let pc;
 
 // ---- the picked model --------------------------------------------------------
-/** One plain bar: how much of this memory the model takes. */
-function bar(title, share) {
-  const percent = Math.max(1, Math.min(100, Math.round(share * 100)));
-  const b = el('div', 'use'), p = el('p'), track = el('div', 'track'), full = el('i');
-  p.append(el('span', '', title), el('strong', '', `${percent}% used`));
-  full.style.width = `${percent}%`;
-  track.append(full); b.append(p, track);
+/** One bar: how much of this memory the model takes. */
+function bar(whose, share) {
+  const b = el('div', 'use'), percent = Math.max(1, Math.min(100, Math.round(share * 100)));
+  b.innerHTML = meter(percent, `${percent}%`);
+  b.prepend(el('p', '', `Uses about ${percent}% of ${whose}`));
   return b;
+}
+/** What the bars mean for the person: where it runs, and what is left for everything else. */
+function room(x, card) {
+  const left = pc.ram - x.inRam, rest = left >= 8 ? 'There’s still plenty of memory for a browser and other apps.' : left >= 5 ? 'There’s enough memory left for a browser.' : 'Close other apps first, because little memory is left.';
+  if (!card) return rest;
+  if (x.b.where === 'GPU+CPU') return `Too big for the graphics card alone, so the rest sits in slower memory. ${rest}`;
+  return x.b.where === 'GPU' ? `Runs entirely on the graphics card, the fastest way. ${x.inRam < 0.05 ? 'Your normal memory stays free.' : rest}` : rest;
 }
 const pace = tps => (tps >= 15 ? 'faster than most people read' : tps >= 6 ? 'about as fast as you read' : 'slower than you read');
 function detail(x) {
   const card = cardOf(pick.gpu), box = el('div', 'detail'), bars = el('div', 'bars'), facts = el('dl');
-  if (card) bars.append(bar(`${chipName(pick.gpu)}, ${card.vram} GB`, x.card));
-  if (!card || x.inRam >= 0.05) bars.append(bar(`${card || pick.gpu === 'none' ? 'Memory' : 'Shared memory'}, ${pick.ram} GB`, x.ram));
+  bars.append(el('p', 'room', room(x, card)));
+  if (card) bars.append(bar(`the ${chipName(pick.gpu)}’s ${card.vram} GB of memory`, x.card));
+  if (!card || x.inRam >= 0.05) bars.append(bar(`your ${pick.ram} GB of ${card || pick.gpu === 'none' ? 'RAM' : 'shared memory'}`, x.ram));
   const rows = [
     ['Speed', `About ${x.speed} tokens a second, ${pace(Math.round(x.b.tps * 10) / 10)}`],
+    ['Good for', x.m.uses.join(', ')],
     ['Download', `${x.b.name}, ${gb(x.b.size)}${x.b.ssd ? '. Part of it stays on your drive, so it takes less memory than its size' : ''}`],
-    card && x.inRam >= 0.05 && ['Note', 'Too big for the graphics card alone, so the rest sits in slower memory'],
-  ].filter(Boolean);
+  ];
   for (const [k, v] of rows) { const d = el('div'); d.append(el('dt', '', k), el('dd', '', v)); facts.append(d); }
   const more = el('div'), a = el('a', '', `Speed on other PCs, and every version`); a.href = modelPath(x.m);
   more.append(el('dt', '', 'More'), el('dd')); more.lastChild.append(a); facts.append(more);

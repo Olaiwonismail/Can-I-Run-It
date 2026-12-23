@@ -249,10 +249,10 @@ ${body(root)}
   const sample = (n, k) => [`${link('../', k === 'none' ? ramPath(n) : cardPath(k), k === 'none' ? 'No graphics card' : cardName(k))}, ${n} GB`, rank(buildPc(n, k)).rig];
   page('ranking/', {
     title: 'PC and GPU percentile ranking for local AI',
-    about: `See which percentile your graphics card, memory and whole PC are in among gaming PCs worldwide, ordered by how well they run AI. From the ${survey.month} Steam survey.`,
+    about: `See which percentile your graphics card, memory and whole PC are in among PCs surveyed worldwide, ordered by how well they run AI. From the ${survey.month} Steam survey.`,
     crumbs: [['Ranking', 'ranking/']],
     body: root => `  <h1>Which percentile is your PC in?</h1>
-  <p class="answer">The 90th percentile beats 90% of gaming PCs at running AI. A graphics card needs about ${Math.min(...tenth.map(c => cardOf(c.k).vram))} GB of fast memory to get there, like the ${esc(cardName(tenth.at(-1).k))}. For memory, 64 GB puts you in the ${nth(rank(buildPc(64, 'none')).ram)}. <a href="${root}#try">Check where yours stands</a>.</p>
+  <p class="answer">The 90th percentile beats 90% of surveyed PCs at running AI. A graphics card needs about ${Math.min(...tenth.map(c => cardOf(c.k).vram))} GB of fast memory to get there, like the ${esc(cardName(tenth.at(-1).k))}. For memory, 64 GB puts you in the ${nth(rank(buildPc(64, 'none')).ram)}. <a href="${root}#try">Check where yours stands</a>.</p>
   <h2>Percentiles of common PCs</h2>
   ${bars([[64, 'rtx 5090'], [32, 'rtx 4090'], [64, 'm4 max'], [32, 'rtx 5070'], [32, 'rtx 3060'], [32, 'rtx 4060'], [16, 'rtx 4060'], [16, 'gtx 1650'], [16, 'm4'], [16, 'none']].map(([n, k]) => sample(n, k)).sort((a, b) => b[1].ahead - a[1].ahead))}
   <h2>Graphics cards, best for AI first</h2>

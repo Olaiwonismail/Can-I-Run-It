@@ -45,7 +45,7 @@ In the interactive view, use the arrow keys to move and open a model, `/` to sea
 
 ## Where your PC stands
 
-The `Rank` line shows how your PC compares with gaming PCs worldwide for running AI, for example "55th percentile", which means it beats 55% of them. It comes from the monthly [Steam hardware survey](https://store.steampowered.com/hwsurvey/). The graphics card and memory are ranked straight from it. Valve does not publish which cards go with how much memory, so the whole-PC rank is an estimate. See the [full ranking](https://spec2model-docs.vercel.app/ranking/).
+The `Rank` line shows how your PC compares with other PCs for running AI, for example "55th percentile", which means it beats 55% of them. It comes from the monthly [Steam hardware survey](https://store.steampowered.com/hwsurvey/). The graphics card and memory are ranked straight from it. Valve does not publish which cards go with how much memory, so the whole-PC rank is an estimate. See the [full ranking](https://spec2model-docs.vercel.app/ranking/).
 
 ## How far to trust the speeds
 
