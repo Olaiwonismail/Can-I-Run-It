@@ -1,6 +1,6 @@
 {
   "name": "spec2model",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Checks your PC and tells you which of the latest open-source AI models it can run, how fast, and at what quality.",
   "type": "module",
   "bin": {
