@@ -25,7 +25,7 @@ export function usesOf(name, tags = [], vision = false) {
 const OPEN = /^(apache-2\.0|mit|bsd.*|cc-by-4\.0|openmdw.*|isc|unlicense|a?l?gpl.*)$/i;
 const NAMES = { 'apache-2.0': 'Apache 2.0', mit: 'MIT', 'modified-mit': 'Modified MIT', 'lfm1.0': 'LFM 1.0', 'health-ai-developer-foundations': 'Health AI Developer Foundations', other: 'Custom', unknown: 'Not stated' };
 /** "openmdw-1.1" -> "OpenMDW 1.1", "gpl-3.0" -> "GPL 3.0", "qwen-community-1.0" -> "Qwen Community 1.0" */
-export const licenseName = id => NAMES[id] || id.split(/[-_ ]+/).map(w => (/^(a?l?gpl|bsd|cc|glm)$/.test(w) ? w.toUpperCase() : w === 'openmdw' ? 'OpenMDW' : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+export const licenseName = id => NAMES[id] || (/^llama\d/.test(id) ? id.replace('llama', 'Llama ') : /^cc-/.test(id) ? id.toUpperCase().replace('-', ' ').replace(/-(?=\d)/, ' ') : null) || id.split(/[-_ ]+/).map(w => (/^(a?l?gpl|bsd|cc|glm)$/.test(w) ? w.toUpperCase() : w === 'openmdw' ? 'OpenMDW' : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
 export const licenseLine = id => (id === 'unknown' ? 'Not stated, check the page' : id === 'other' ? 'Custom, see the page' : `${licenseName(id)}${OPEN.test(id) ? '' : ' (custom terms)'}`);
 export const FILTERS = [
   { key: 'task', label: 'Task', options: ['Any', 'General', 'Coding', 'Reasoning', 'Images', 'Agents', 'Medical'], test: (m, v) => m.uses.includes(v) },

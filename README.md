@@ -15,7 +15,7 @@ It reads your hardware, checks it against the newest models on Hugging Face, and
 3   Qwen3-Coder-30B-A3B-I..  Excellent  Coding     ~16  20.0 GB   30B  Apache 2.0
 ```
 
-Nothing about your PC is sent anywhere, and it works offline.
+Nothing about your PC is sent anywhere, and it works offline. If you search for a model that isn't in the list, only its name is sent to Hugging Face.
 
 To check without installing anything, or to look up a [model](https://spec2model-docs.vercel.app/models/) or [graphics card](https://spec2model-docs.vercel.app/gpu/), use the [website](https://spec2model-docs.vercel.app/).
 
@@ -32,6 +32,8 @@ To keep it on your PC, run `npm install -g spec2model`. After that, `spec2model`
 | `npx spec2model` | The models that suit your PC |
 | `npx spec2model qwen` | Only models matching a name or lab |
 | `npx spec2model qwen3.5-9b` | Everything about one model |
+| `npx spec2model llama3.1:8b` | The same for any other model, looked up on Hugging Face. A link works too |
+| `npx spec2model --search coder` | Everything on Hugging Face with that name, not only the latest models |
 | `npx spec2model --task coding --license open` | Models for one use. Also `--size` and `--fit` |
 | `npx spec2model --gpu "RTX 4090" --ram 64` | The same check for a PC you don't own yet |
 | `npx spec2model --ctx 32768` | Models that fit with longer conversations |
@@ -41,7 +43,7 @@ To keep it on your PC, run `npm install -g spec2model`. After that, `spec2model`
 
 `--help` lists the rest. If the logos show up as boxes, add `--ascii`.
 
-In the interactive view, use the arrow keys to move and open a model, `/` to search, `f` to filter, `m` to measure and `q` to quit. Press `?` for every key and what the words mean.
+In the interactive view, use the arrow keys to move and open a model, `/` to search (press Enter to include all of Hugging Face), `f` to filter, `m` to measure and `q` to quit. Press `?` for every key and what the words mean.
 
 ## Where your PC stands
 
@@ -73,7 +75,7 @@ The tool doesn't judge how good a model's answers are.
 <details>
 <summary><strong>Limits</strong></summary>
 
-- The list comes from the GGUF files published by Unsloth, so a model they haven't converted won't appear.
+- The list comes from the GGUF files published by Unsloth. Other models can be looked up by name, as long as someone has published a GGUF file. Models you looked up before are also found offline.
 - Some systems don't report their RAM speed, such as virtual machines, WSL and older Linux without root. There the tool times the RAM for about half a second, which can come out a third too low on a warm or busy laptop. The output says when it did this. `--refresh` times it again.
 - On Intel Macs only the processor is counted, because that is all Ollama uses there.
 - Graphics cards missing from the built-in table get a guessed speed, marked "guessed".
@@ -83,7 +85,7 @@ The tool doesn't judge how good a model's answers are.
 <details>
 <summary><strong>Where it keeps its files</strong></summary>
 
-Everything is in `~/.cache/spec2model`: the model list (fetched again after 12 hours), your measured speed and your timed RAM speed. A copy of the list also comes with the install, so it works offline from the first run and says how old the list is.
+Everything is in `~/.cache/spec2model`: the model list (fetched again after 12 hours), models you looked up, your measured speed and your timed RAM speed. A copy of the list also comes with the install, so it works offline from the first run and says how old the list is.
 
 </details>
 

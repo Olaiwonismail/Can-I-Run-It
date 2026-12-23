@@ -84,6 +84,12 @@
         <p class="small">An estimate from the <!--month-->November 2026<!--/month--> Steam survey. <a href="ranking/">See the full ranking</a></p>
       </section>
 
+      <form class="search" id="search" role="search">
+        <label for="q">Check any model</label>
+        <div class="ask"><input id="q" type="search" placeholder="llama 3.1 8b" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button type="submit">Search</button></div>
+        <p class="small" id="hint" role="status">Type a name or paste a Hugging Face link. If it isn’t in our list, we look it up on Hugging Face.</p>
+      </form>
+
       <fieldset class="models">
         <legend id="count"><!--count-->36 of 64 current models fit. These 8 suit it best.<!--/count--></legend>
         <div class="heads" aria-hidden="true"><span>Model</span><span>Memory</span><span>Tokens a second</span><span>Fit</span></div>
@@ -107,7 +113,7 @@
             <tr><th scope="row">Your memory</th><td>Its size, sometimes rounded</td><td>Its exact size and its speed, which decides how fast models run</td></tr>
             <tr><th scope="row">Your speed</th><td>A guess. Thin laptops can be up to twice as slow</td><td>Can be measured, if you have a model in Ollama</td></tr>
             <tr><th scope="row">Free space</th><td>Can’t see it</td><td>Warns you before a download that won’t fit</td></tr>
-            <tr><th scope="row">Models</th><td>List from <!--listdate-->22 December 2026<!--/listdate--></td><td>The newest list, with search and filters. Works offline too</td></tr>
+            <tr><th scope="row">Models</th><td>List from <!--listdate-->22 December 2026<!--/listdate--></td><td>The newest list, with filters. Works offline too</td></tr>
           </tbody>
         </table>
         <button type="button" class="copy" data-copy="npx spec2model"><code>npx spec2model</code><span class="tag">Copy</span></button>
@@ -223,6 +229,7 @@
       <thead><tr><th scope="col">Command</th><th scope="col">Answers</th></tr></thead>
       <tbody>
         <tr><td><code>npx spec2model qwen</code></td><td>Which Qwen models can I run?</td></tr>
+        <tr><td><code>npx spec2model llama3.1:8b</code></td><td>Can I run this one? Works for any model on Hugging Face</td></tr>
         <tr><td><code>npx spec2model --task coding</code></td><td>What should I use for code?</td></tr>
         <tr><td><code>npx spec2model --gpu "RTX 4090" <span class="nb">--ram 64</span></code></td><td>What if I bought that PC?</td></tr>
         <tr><td><code>npx spec2model --license open</code></td><td>Which ones have an open-source license?</td></tr>
@@ -256,7 +263,7 @@
   <div class="wrap split">
     <h2 id="end">Your specs stay on your PC</h2>
     <div class="prose">
-      <p>The command downloads a list of models from Hugging Face, never the models themselves, and sends nothing about your hardware. It also works offline. This page checks your hardware inside your browser and doesn’t send that anywhere either.</p>
+      <p>The command downloads a list of models from Hugging Face, never the models themselves, and sends nothing about your hardware. It also works offline. This page checks your hardware inside your browser and doesn’t send that anywhere either. If you search for a model, only the name you type goes to Hugging Face.</p>
       <p>It’s free and open source. If it helped you, a star helps other people find it.</p>
       <p><a class="star" href="https://github.com/Olaiwonismail/spec2model"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 .9l2.1 4.5 4.9.6-3.6 3.4.9 4.9L8 11.9l-4.3 2.4.9-4.9L1 6l4.9-.6z"/></svg>Star on GitHub</a></p>
     </div>

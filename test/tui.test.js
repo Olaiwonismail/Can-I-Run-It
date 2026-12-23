@@ -226,3 +226,25 @@ test('spare height becomes space between the parts, then between the models', as
   await t.press('q');
   await t.done;
 });
+
+test('search also looks on Hugging Face, below the matches from the list', async () => {
+  const other = { ...models[0], id: 'someone/Zed-3-8B', repo: 'x/Zed-3-8B-GGUF', name: 'Zed-3-8B', lab: 'someone' }, asked = [];
+  let answer;
+  const find = (q, o) => { asked.push([q, o.known.length]); return new Promise((ok, no) => { answer = { ok, no }; }); };
+  const t = start(110, 30, { find }), settle = () => new Promise(r => setTimeout(r, 60));
+  await t.press('/', ...'zed');
+  assert.match(t.stdout.last, /0 found/); assert.match(t.stdout.last, /search Hugging Face too/); assert.equal(asked.length, 0);
+  assert.match(await t.press('\r'), /Searching Hugging Face/);
+  answer.ok([other]); await settle();
+  assert.match(t.stdout.last, /1 more on Hugging Face/); assert.match(t.stdout.last, /by someone/);
+  assert.match(await t.press('/', '-'), /0 found/);                     // another name, so those answers no longer apply
+  await t.press('\x1b', '/', ...'gemma', '\r');
+  assert.ok(asked.at(-1)[1] > 0);                                       // told what is already on screen
+  answer.ok([other]); await settle();
+  assert.match(t.stdout.last, /\d+ found, 1 more on Hugging Face/);
+  await t.press('\x1b', '/', ...'nope', '\r'); answer.ok([]); await settle();
+  assert.match(t.stdout.last, /Not on Hugging Face either/);
+  await t.press('\x1b', '/', ...'fails', '\r'); answer.no(new Error('Could not reach Hugging Face to look it up.')); await settle();
+  assert.match(t.stdout.last, /Could not reach Hugging Face/);
+  await t.press('q', 'q');
+});

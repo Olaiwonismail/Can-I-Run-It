@@ -7,6 +7,7 @@ import { fallback, measureSpeed, saveMeasured } from './measure.js';
 import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from './recommend.js';
 import { standing } from './rank.js';
 import { openUrl, pageUrl } from './open.js';
+import { tidyQuery } from './hub.js';
 import { clean, gb, labName, logoColumn, logoFor, matches, mem, quality, speed, wrapText } from './render.js';
 
 const COLOR = { Excellent: 'greenBright', Good: 'cyanBright', Limited: 'yellowBright', 'Too big': 'gray' };
@@ -128,7 +129,7 @@ const HELP = [
     ['right/left', 'Go into the details and back.'],
     ['n / p', 'Next or previous model, without leaving the details.'],
     ['tab', 'Switch between recommended and all models.'],
-    ['/', 'Search by name.'],
+    ['/', 'Search by name. Press enter to look for it on Hugging Face too, so it works for any model. You can paste a link.'],
     ['f', 'Filter by task, size, fit or license. x clears it.'],
     ['s', 'Change the order of all models.'],
     ['g / G', 'Jump to the start or the end.'],
@@ -174,7 +175,7 @@ function sideTitle(key, name, on, width, note = '') {
   return line(key, clip([span(`${on ? '>' : ' '} ${name} `, on ? { color: '#000000', backgroundColor: 'cyanBright' } : dim), span(' ' + (on ? '=' : '-').repeat(rest) + (note ? ` ${note}` : ''), on ? { color: 'cyanBright' } : dim)], width));
 }
 
-export function App({ rank, saved = '', initialNotice, hw: pcInfo, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl, measure = measureSpeed, keep = saveMeasured }) {
+export function App({ rank, saved = '', initialNotice, hw: pcInfo, models: raw, ctx, initialQuery = '', initialOpen = false, initialFilters = {}, size, openPage = openUrl, measure = measureSpeed, keep = saveMeasured, find, initialFound = [] }) {
   const win = useWindowSize(), { exit } = useApp();
   const cols = Math.max(20, size?.columns ?? win.columns ?? 80), rows = Math.max(8, (size?.rows ?? win.rows ?? 24) - 1);
   const [tab, setTab] = useState(initialQuery ? 1 : 0);
@@ -191,13 +192,17 @@ export function App({ rank, saved = '', initialNotice, hw: pcInfo, models: raw, 
   const [measured, setMeasured] = useState(pcInfo.measured);
   const [task, setTask] = useState(null);                     // text while a speed test runs
   const [help, setHelp] = useState(null);                     // how far the help is scrolled, or null when closed
-  const abort = useRef(null), selected = useRef(null);
+  const [found, setFound] = useState(initialFound.length ? { query: initialQuery, models: initialFound } : null);   // from Hugging Face, for this search only
+  const abort = useRef(null), selected = useRef(null), seeking = useRef(null);
   const hw = useMemo(() => ({ ...pcInfo, measured }), [pcInfo, measured]);
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), notice.bad ? 10000 : 5000); return () => clearTimeout(t); }, [notice]);
 
-  const models = useMemo(() => rate(hw, analyse(hw, raw, ctx)).map(m => ({ ...m, low: nowOf(hw, m.best).short })), [hw, raw, ctx]);
-  const views = useMemo(() => [recommend(models, filters), applyFilters(models, filters).filter(m => matches(m, query))
-    .sort((a, b) => (b.best.fits - a.best.fits) || SORTS[sort][1](a, b))], [models, filters, query, sort]);
+  const judge = list => rate(hw, analyse(hw, list, ctx)).map(m => ({ ...m, low: nowOf(hw, m.best).short }));
+  const models = useMemo(() => judge(raw), [hw, raw, ctx]);
+  const more = found?.query === query ? found : null;
+  const extra = useMemo(() => applyFilters(judge(more?.models || []), filters), [hw, more, filters, ctx]);
+  const views = useMemo(() => [recommend(models, filters), [...applyFilters(models, filters).filter(m => matches(m, tidyQuery(query)))
+    .sort((a, b) => (b.best.fits - a.best.fits) || SORTS[sort][1](a, b)), ...extra]], [models, filters, query, sort, extra]);
   const list = views[tab];
   const at = Math.min(cursor, Math.max(0, list.length - 1)), current = list[at];
   const active = FILTERS.filter(f => filters[f.key] && filters[f.key] !== 'Any').map(f => (f.key === 'license' ? `${filters[f.key]} license` : filters[f.key]));
@@ -221,12 +226,23 @@ export function App({ rank, saved = '', initialNotice, hw: pcInfo, models: raw, 
 
   // New speeds can reorder the list: stay on the same model.
   useEffect(() => { const i = list.findIndex(m => m.id === selected.current); if (measured !== pcInfo.measured) setCursor(Math.max(0, i)); }, [measured]);
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => () => { abort.current?.abort(); seeking.current?.abort(); }, []);
+  /** The same search on Hugging Face. Its answers go below the list, so nothing moves under the cursor. */
+  const seek = async () => {
+    const q = query;
+    if (!find || tidyQuery(q).length < 2 || more) return;
+    const stop = new AbortController();
+    seeking.current?.abort(); seeking.current = stop; setFound({ query: q, busy: true });
+    try {
+      const got = await find(q, { known: raw.filter(m => matches(m, tidyQuery(q))), signal: stop.signal });
+      if (!stop.signal.aborted) setFound({ query: q, models: got });
+    } catch (e) { if (!stop.signal.aborted) { setFound(null); setNotice({ text: clean(e.message), bad: true }); } }
+  };
   const test = async () => {
     const stop = new AbortController();
     abort.current = stop; selected.current = current?.id; setNotice(null); setTask('starting');
     try {
-      const r = await measure(hw, { models: raw, prefer: current?.repo, signal: stop.signal, onStep: s => { if (!stop.signal.aborted) setTask(s); } });
+      const r = await measure(hw, { models: [...raw, ...(more?.models || [])], prefer: current?.repo, signal: stop.signal, onStep: s => { if (!stop.signal.aborted) setTask(s); } });
       if (stop.signal.aborted) return;
       setMeasured(keep(hw, r));
       setNotice({ text: `Measured ${speed(r.tps)} tokens/s with ${clean(r.name)}${r.factor ? '. All speeds adjusted.' : ''}` });
@@ -240,7 +256,8 @@ export function App({ rank, saved = '', initialNotice, hw: pcInfo, models: raw, 
   useInput((input, k) => {
     if (notice) setNotice(null);
     if (mode === 'typing') {
-      if (k.return || k.downArrow) setMode('list');
+      if (k.return) { setMode('list'); seek(); }
+      else if (k.downArrow) setMode('list');
       else if (k.escape) { setMode('list'); setQuery(''); }
       else if (k.backspace || k.delete) setQuery(q => q.slice(0, -1));
       else if (input && !k.ctrl && !k.meta) setQuery(q => q + clean(input));
@@ -301,7 +318,7 @@ export function App({ rank, saved = '', initialNotice, hw: pcInfo, models: raw, 
 
   // [key, what it does, importance]: the least important go first when space runs out.
   const tester = ['m', 'measure speed', 1.5], page = ['o', wide ? 'open page' : 'page', 3.5], ask = ['?', 'help', 3.7];
-  const keys = help != null ? [...(helpMax ? [['up/down', 'scroll', 1]] : []), ['esc', 'close help', 3], ['q', 'quit', 2]] : mode === 'typing' ? [['enter', 'keep', 2], ['esc', 'clear', 1]]
+  const keys = help != null ? [...(helpMax ? [['up/down', 'scroll', 1]] : []), ['esc', 'close help', 3], ['q', 'quit', 2]] : mode === 'typing' ? [['enter', find ? 'search Hugging Face too' : 'keep', 2], ['esc', 'clear', 1]]
     : mode === 'filters' ? [['up/down', 'choose', 2], ['left/right', 'change', 3], ['x', 'clear', 1], ['enter', 'done', 4]]
       : open && !wide ? [['up/down', 'scroll', 2], ['n/p', 'next/prev', 1], tester, page, ask, ['esc', 'back', 5], ['q', 'quit', 3]]
         : onRight ? [['up/down', 'scroll', 2], ['left', 'back to list', 4], ['n/p', 'next/prev', 1], tester, page, ask, ['q', 'quit', 3]]
@@ -336,7 +353,7 @@ export function App({ rank, saved = '', initialNotice, hw: pcInfo, models: raw, 
   const star = starNote(hw, list), low = span(star && `   ${star}`, { color: 'yellowBright' });
   /** The note about * matters more than the order, so it stays when only one fits. */
   const besides = part => (star && part.t.length + star.length + 3 > inner ? [span(star, { color: 'yellowBright' })] : [part, low]);
-  const status = mode === 'typing' || (query && tab === 1) ? [span('/', { color: 'cyanBright' }), span(query + (mode === 'typing' ? '_' : ''), { bold: true }), span(`  ${list.length} found  `, dim), ...(chosen ? [chosen] : [])]
+  const status = mode === 'typing' || (query && tab === 1) ? [span('/', { color: 'cyanBright' }), span(query + (mode === 'typing' ? '_' : ''), { bold: true }), span(`  ${list.length - extra.length} found${more?.busy ? ', searching Hugging Face..' : more ? `, ${extra.length} more on Hugging Face` : ''}  `, dim), ...(chosen ? [chosen] : [])]
     : chosen ? [chosen, low] : besides(span(tab ? `sorted by ${SORTS[sort][0]}${list.length > listH ? `, ${at + 1} of ${list.length}` : ''}` : 'best first', dim));
 
   const sel = onRight ? { backgroundColor: '#3a3a3a', color: '#ffffff' } : { inverse: true };   // muted while the details are active
@@ -347,7 +364,7 @@ export function App({ rank, saved = '', initialNotice, hw: pcInfo, models: raw, 
   }) : list.length ? list.slice(first, first + listH).flatMap((m, i) => {
     const r = rowText(m, inner, tab === 0 ? first + i + 1 : 0), on = first + i === at;
     return [...(spread && i ? [line(`${m.id} gap`, [span(' ')])] : []), line(m.id, [span(`${on ? '>' : ' '} ${r.name}`, on ? { ...sel, bold: true } : m.best.fits ? {} : dim), span('  ', on ? sel : {}), ...r.cells.map(c => span(c.t, { ...(m.best.fits ? {} : dim), ...(on ? sel : {}), ...(c.rated && !(on && sel.inverse) ? { color: COLOR[m.fit] } : {}) }))])];
-  }) : [line('none', [span(fit(active.length ? '  Nothing matches. Press x to clear.' : query ? '  Nothing matches. Press esc to clear.' : '  Nothing fits this PC. See all with tab.', inner), { color: 'yellowBright' })])];
+  }) : [line('none', [span(fit(more?.busy ? '  Searching Hugging Face..' : active.length ? '  Nothing matches. Press x to clear.' : more ? '  Not on Hugging Face either. Press esc to clear.' : query ? '  Nothing matches. Press esc to clear.' : '  Nothing fits this PC. See all with tab.', inner), { color: 'yellowBright' })])];
 
   const heading = mode === 'filters' ? fit('  FILTER THE LIST', inner) : headText(inner, tab === 0);
   const left = h(Box, { flexDirection: 'column', width: listW, flexShrink: 0 }, ...pc, line('tabs', clip(tabs, inner)),

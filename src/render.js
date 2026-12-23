@@ -12,6 +12,8 @@ const LABS = {
   reflection: ['reflection', 'Reflection'], 'stepfun-ai': ['stepfun', 'StepFun'], baidu: ['baidu', 'Baidu'],
   thinkingmachines: ['letter:T', 'Thinking Machines'], 'ornith-ai': ['letter:O', 'Ornith'], tencent: ['letter:T', 'Tencent'], XiaomiMiMo: ['letter:M', 'Xiaomi MiMo'],
 };
+/** Labs that make models, as opposed to people who adapt them. */
+export const isMaker = lab => lab in LABS;
 export const labName = lab => LABS[lab]?.[1] || lab;
 /** Braille packs 2x4 dots into one character: the closest a terminal gets to tiny text. */
 let fine = false;
@@ -74,8 +76,14 @@ export function wrapColored(s, width, indent = 2) {
   }
   return [...out, cur].join('\n');
 }
-const squash = s => s.toLowerCase().replace(/[^a-z0-9.]/g, '');
-export const matches = (m, query) => [m.name, m.id, labName(m.lab)].some(s => squash(s).includes(squash(query)));
+export const squash = s => s.toLowerCase().replace(/[^a-z0-9.]/g, '');
+/** Either the words as one piece ("llama3.1 8b" is in "Llama-3.1-8B"), or each one starting a part of the
+ *  name ("qwen coder" finds "Qwen2.5-Coder", but "mistral 7b" does not find "95B-A7B"). */
+export const matches = (m, query) => {
+  if ([m.name, m.id, labName(m.lab)].some(s => squash(s).includes(squash(query)))) return true;
+  const parts = `${m.id} ${m.name} ${labName(m.lab)}`.toLowerCase().split(/[^a-z0-9.]+/), words = query.toLowerCase().split(/\s+/).map(squash).filter(Boolean);
+  return words.length > 1 && words.every(w => parts.some(p => p.startsWith(w)));
+};
 export const isExactly = (m, query) => [m.name, m.id].some(s => squash(s) === squash(query));
 export const quality = n => ({ 1: 'very rough', 2: 'rough', 3: 'reduced', 4: 'good', 5: 'very good', 6: 'near original', 8: 'like original', 16: 'original' }[n] || '');
 export function rule(title, w = termWidth()) {

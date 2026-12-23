@@ -2,8 +2,9 @@
 import { parseArgs } from 'node:util';
 import fs from 'node:fs';
 import { detect, override } from '../src/hardware.js';
-import { ageOf, loadCatalog } from '../src/catalog.js';
+import { ageOf, findModels, loadCatalog } from '../src/catalog.js';
 import { analyse, evalQuant } from '../src/estimate.js';
+import { tidyQuery } from '../src/hub.js';
 import { applyFilters, describe, FILTERS, fitOf, licenseName, nowOf, profile, rate, recommend, starNote, why } from '../src/recommend.js';
 import { pageUrl } from '../src/open.js';
 import { fallback, loadMeasured, measureSpeed, saveMeasured } from '../src/measure.js';
@@ -18,6 +19,7 @@ In a terminal this opens an interactive view. Piped output, or --plain, prints a
   npx spec2model              check this PC against the latest open models
   npx spec2model qwen         only models matching "qwen"
   npx spec2model qwen3.5-9b   full details for one model
+  npx spec2model llama3.1:8b  any other model, looked up on Hugging Face (a link works too)
 
 Filters:
   --task <use>     general, coding, reasoning, images, agents or medical
@@ -26,6 +28,7 @@ Filters:
   --license <type> open (open source) or custom (read the terms)
 
 Options:
+  --search <name>  look through all of Hugging Face, not only the latest models
   --all            list every model, including the ones that will not fit
   --ctx <tokens>   conversation length to plan for (default 8192)
   --measure        test this PC's real speed with a model you already have in Ollama
@@ -44,7 +47,9 @@ What if I had different hardware?
   --vram <GB>      pretend to have this much GPU memory
 `;
 
-const fail = msg => { console.error(`\n  ${r.red('Error:')} ${msg}\n`); process.exit(1); };
+/** Ends the run by itself: quitting on the spot while a connection closes crashes Node on Windows. */
+const STOP = Symbol('stop'), oops = msg => { console.error(`\n  ${r.red('Error:')} ${msg}\n`); process.exitCode = 1; };
+const fail = msg => { oops(msg); throw STOP; };
 const say = (s = '') => console.log(s);
 /** Prose: wrapped to the terminal. Commands and tables use say() so they stay copyable. */
 const tell = (s, indent) => say(r.wrapColored(s, r.termWidth(), indent));
@@ -54,7 +59,7 @@ async function main() {
   let args;
   try {
     args = parseArgs({ allowPositionals: true, options: {
-      all: { type: 'boolean' }, ctx: { type: 'string' }, json: { type: 'boolean' }, plain: { type: 'boolean' }, ascii: { type: 'boolean' }, measure: { type: 'boolean' }, refresh: { type: 'boolean' }, offline: { type: 'boolean' },
+      all: { type: 'boolean' }, search: { type: 'string' }, ctx: { type: 'string' }, json: { type: 'boolean' }, plain: { type: 'boolean' }, ascii: { type: 'boolean' }, measure: { type: 'boolean' }, refresh: { type: 'boolean' }, offline: { type: 'boolean' },
       'no-color': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
       task: { type: 'string' }, size: { type: 'string' }, fit: { type: 'string' }, license: { type: 'string' },
       ram: { type: 'string' }, vram: { type: 'string' }, gpu: { type: 'string' },
@@ -98,17 +103,26 @@ async function main() {
   } catch (e) { status(''); fail(e.message); }
   if (process.stderr.isTTY && !o.json) process.stderr.write('\r\x1b[2K');
 
-  const rated = rate(hw, analyse(hw, cat.models, ctx)).map(m => ({ ...m, low: nowOf(hw, m.best).short }));
+  const judge = models => rate(hw, analyse(hw, models, ctx)).map(m => ({ ...m, low: nowOf(hw, m.best).short }));
+  const rated = judge(cat.models);
   let rank = null;
   try { rank = makeRank(JSON.parse(fs.readFileSync(new URL('../data/survey.json', import.meta.url), 'utf8')))(hw); } catch { /* a missing ranking is no reason to stop */ }
   if (untested && !interactive) process.stderr.write(`  ${untested}\n\n`);
   let results = rated;
-  const query = args.positionals.join(' ').toLowerCase().trim();
-  let exact = null;
+  const typed = [o.search, ...args.positionals].filter(Boolean).join(' ').trim(), query = tidyQuery(typed).toLowerCase();
+  let exact = null, found = [];
   if (query) {
+    const known = results.filter(m => r.matches(m, query));
+    if (o.search || !known.length) {                            // not one of the latest, so look further
+      status(`Looking for "${r.clean(query)}" on Hugging Face...`);
+      try { found = judge(await findModels(typed, { known, offline: o.offline })); }
+      catch (e) { if (process.stderr.isTTY) status(''); if (!known.length) fail(`"${r.clean(query)}" is not one of the latest models. ${e.message}`); process.stderr.write(`  ${e.message}\n\n`); }
+      if (process.stderr.isTTY && !o.json) process.stderr.write('\r\x1b[2K');
+    }
+    results = [...known, ...found];
     exact = results.find(m => r.isExactly(m, query));
-    results = exact ? [exact] : results.filter(m => r.matches(m, query));
-    if (!results.length) fail(`No model matches "${r.clean(query)}". Run without a name to see them all.`);
+    if (exact) { results = [exact]; found = found.filter(m => m === exact); }
+    if (!results.length) fail(`No model called "${r.clean(query)}" here or on Hugging Face. Check the spelling, or paste its Hugging Face link.`);
   }
   if (!exact) results = applyFilters(results, filters);
   if (o.json) return say(JSON.stringify({ hardware: hw, rank, catalog: { fetched: cat.fetched, source: cat.source }, context: ctx, models: results }, null, 2));
@@ -117,13 +131,13 @@ async function main() {
     // The published package carries a bundled copy instead of the source.
     const source = new URL('../src/tui.js', import.meta.url);
     const { runTui } = await import(fs.existsSync(source) ? source : new URL('../dist/tui.js', import.meta.url));
-    await runTui({ rank, initialNotice: untested, saved: cat.source === 'saved' ? `offline, model list from ${ageOf(cat)}` : '', hw, models: rated, ctx, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
+    await runTui({ rank, initialNotice: untested, saved: cat.source === 'saved' ? `offline, model list from ${ageOf(cat)}` : '', hw, models: rated, ctx, find: (q, more) => findModels(q, { ...more, offline: o.offline }), initialFound: found, initialFilters: filters, initialQuery: exact ? exact.name.toLowerCase() : query, initialOpen: results.length === 1 });
     return;
   }
   if (tested) tell(r.green(`  Measured ${r.speed(tested.tps)} tokens/s with ${r.clean(tested.name)}.${tested.factor ? ' Speeds below are adjusted to it.' : ''}\n`));
   showHardware(hw, rank);
   if (exact || (query && results.length === 1)) showDetail(hw, results[0], ctx);
-  else if (query || o.all) showAll(hw, results);
+  else if (query || o.all) showAll(hw, results, found.length);
   else showRecommended(hw, recommend(rated, filters), results);
   showFooter(cat);
 }
@@ -175,9 +189,9 @@ function showRecommended(hw, best, pool) {
   if (more > 0) tell(r.dim(`  ${more} more run on this PC. Use --all to see every model.`));
 }
 
-function showAll(hw, results) {
-  const sorted = [...results].sort((a, b) => b.best.fits - a.best.fits || b.created.localeCompare(a.created));
-  say(r.rule(`${sorted.filter(m => m.best.fits).length} OF ${sorted.length} MODELS RUN ON THIS PC (newest first)`));
+function showAll(hw, results, found) {
+  const sorted = found ? results : [...results].sort((a, b) => b.best.fits - a.best.fits || b.created.localeCompare(a.created));
+  say(r.rule(`${sorted.filter(m => m.best.fits).length} OF ${sorted.length} MODELS RUN ON THIS PC (${found ? 'closest name' : 'newest'} first)`));
   if (sorted.length) { r.table(COLUMNS, sorted).forEach(l => say(l)); showNote(hw, sorted); }
   else tell(r.yellow('  No model matches those filters.'));
   say();
@@ -227,4 +241,4 @@ function showFooter(cat) {
   say();
 }
 
-main().catch(e => fail(e.message));
+main().catch(e => { if (e !== STOP) oops(e.message); });
