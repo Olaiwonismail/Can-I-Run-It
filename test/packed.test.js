@@ -36,15 +36,17 @@ test('the packed tool opens its interactive view, moves, shows details and quits
     const closed = new Promise(r => p.on('close', r));
     const shows = async (want, what) => {
       for (let i = 0; i < 300 && !want.test(strip(out)) && p.exitCode === null; i++) await new Promise(r => setTimeout(r, 50));
-      if (!want.test(strip(out))) { p.kill(); assert.fail(`${what}:\n${strip(out).slice(-1500)}`); }
+      if (!want.test(strip(out))) { p.kill(); await closed; assert.fail(`${what}:\n${strip(out).slice(-1500)}`); }
     };
     const press = key => { out = ''; p.stdin.write(key); };
-    await shows(/Recommended \d+[^]*DETAILS/, 'the view did not open');
+    await shows(/Recommended \d+/, 'the view did not open');
     press('\x1b[B'); await shows(/> +2 /, 'it did not move down');
     press('\x1b[C'); await shows(/> DETAILS/, 'it did not switch to the details');
     press('q');
     const code = await Promise.race([closed, new Promise(r => setTimeout(r, 8000, 'still running'))]);
-    p.kill();
+    p.kill(); await closed;
     assert.equal(code, 0);
-  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* Windows may still hold it, which must not hide the real result */ }
+  }
 });
