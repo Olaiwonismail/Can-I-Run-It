@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
 
+const view = path.resolve('src/tui.js');
 const result = await build({
   entryPoints: ['src/tui.js'], outfile: 'dist/tui.js', bundle: true, platform: 'node', format: 'esm', target: 'node22', minify: true, metafile: true,
   define: { 'process.env.NODE_ENV': '"production"' },
@@ -11,9 +12,12 @@ const result = await build({
   plugins: [{ name: 'project', setup(b) {
     b.onResolve({ filter: /^react-devtools-core$/ }, () => ({ path: 'react-devtools-core', namespace: 'empty' }));   // debugging aid, unused
     b.onLoad({ filter: /.*/, namespace: 'empty' }, () => ({ contents: 'export default {}' }));
-    b.onResolve({ filter: /^\.\/(render|estimate|recommend)\.js$/ }, a => (a.importer.endsWith('tui.js') ? { path: `../src/${a.path.slice(2)}`, external: true } : null));
+    // Our own files ship in src, so the bundle uses them there. A copy inside it would look for its data files in dist.
+    b.onResolve({ filter: /^\.\// }, a => (a.importer === view ? { path: `../src/${a.path.slice(2)}`, external: true } : null));
   } }],
 });
+const ours = Object.keys(result.metafile.inputs).filter(f => f.startsWith('src/') && f !== 'src/tui.js');
+if (ours.length) throw new Error(`These belong outside the bundle: ${ours.join(', ')}`);
 const dirs = new Set(Object.keys(result.metafile.inputs).map(f => f.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1]).filter(Boolean));
 const notices = [...dirs].sort().map(d => {
   const p = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8'));
