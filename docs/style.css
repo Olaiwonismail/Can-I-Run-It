@@ -126,11 +126,10 @@ label:has(:checked) small { color: var(--text); }
 
 /* where this PC stands: the line is everyone, slowest on the left */
 .standing { display: grid; gap: var(--s3); margin-top: var(--s7); }
-.crowd { position: relative; max-width: 46rem; padding-top: 2.25rem; }
+.crowd { position: relative; max-width: 46rem; padding: 2.25rem 0 var(--s3); }
 .you { position: absolute; top: 0; font-weight: 700; color: var(--accent); white-space: nowrap; }
 .path { position: relative; height: .5rem; background: var(--track); border-radius: 4px; }
 .path i { position: absolute; top: -.5rem; bottom: -.5rem; width: .375rem; margin-left: -.1875rem; background: var(--accent); border-radius: 2px; }
-.ends { display: flex; justify-content: space-between; margin-top: var(--s3); }
 
 /* several PCs side by side */
 .rungs { display: grid; gap: var(--s3); max-width: 46rem; }
